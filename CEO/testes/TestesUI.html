@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <title>CEO — Testes de integração</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #F7F3EE; color: #2B2521; margin: 0; padding: 28px; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    p { color: #6B6159; margin: 0 0 16px; }
+    button { padding: 9px 16px; border-radius: 10px; border: 0; background: #1E5B57; color: #fff; font-weight: bold; cursor: pointer; }
+    button:disabled { opacity: .5; }
+    .etapa { background: #fff; border: 1px solid #E7DFD4; border-radius: 12px; padding: 12px 16px; margin-top: 12px; }
+    .etapa h2 { font-size: 15px; margin: 0 0 8px; }
+    .l { font-size: 13px; padding: 3px 0; font-family: Consolas, monospace; }
+    .ok { color: #1F7A3D; } .falha { color: #B3261E; font-weight: bold; }
+    .d { color: #9A8F85; }
+    #resumo { margin-top: 16px; font-weight: bold; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <h1>CEO — Testes de integração</h1>
+  <p>Usa somente dados fictícios marcados como TESTE. PDFs vão para a pasta "_Testes CEO". Nada é apagado.</p>
+  <button id="btn">Executar todos os testes</button>
+  <div id="saida"></div>
+  <div id="resumo"></div>
+
+<script>
+var total = 0, falhas = 0;
+function chamar(nome) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (ok, erro) {
+    var r = google.script.run.withSuccessHandler(function (x) { x && x.ok ? ok(x.dados) : erro(x); }).withFailureHandler(erro);
+    r[nome].apply(r, args);
+  });
+}
+function bloco(titulo) {
+  var d = document.createElement('div'); d.className = 'etapa';
+  var h = document.createElement('h2'); h.textContent = titulo; d.appendChild(h);
+  document.getElementById('saida').appendChild(d); return d;
+}
+function linha(b, item) {
+  total++; if (!item.ok) falhas++;
+  var l = document.createElement('div'); l.className = 'l ' + (item.ok ? 'ok' : 'falha');
+  l.textContent = (item.ok ? '✓ ' : '✗ ') + item.nome;
+  if (item.detalhe) { var s = document.createElement('span'); s.className = 'd'; s.textContent = '  — ' + item.detalhe; l.appendChild(s); }
+  b.appendChild(l);
+}
+function etapa(id, titulo) {
+  var b = bloco(titulo);
+  return chamar('api_testes_executar', id).then(function (r) { r.forEach(function (i) { linha(b, i); }); })
+    .catch(function (e) { linha(b, { nome: 'Falha ao executar a etapa', ok: false, detalhe: (e && (e.erro || e.message)) || e }); });
+}
+function concorrencia() {
+  var b = bloco('Concorrência: 5 gravações simultâneas do Etilômetro');
+  var t0 = Date.now();
+  return Promise.all([1, 2, 3, 4, 5].map(function (n) { return chamar('api_testes_exameConcorrente', n).catch(function (e) { return { erro: e && e.erro || String(e) }; }); }))
+    .then(function (rs) {
+      var ids = rs.map(function (r) { return r.id; }).filter(Boolean);
+      linha(b, { nome: '5 chamadas concluídas', ok: ids.length === 5, detalhe: (Date.now() - t0) + ' ms; ' + JSON.stringify(rs.filter(function (r) { return r.erro; })) });
+      linha(b, { nome: 'IDs únicos', ok: new Set(ids).size === ids.length, detalhe: ids.join(', ') });
+      linha(b, { nome: 'todos com PDF', ok: rs.every(function (r) { return r.pdf; }) });
+      return chamar('api_testes_verificarIds', ids).then(function (v) {
+        linha(b, { nome: 'uma linha em Registros e uma em ETIL_Dados por ID', ok: v.every(function (x) { return x.registros === 1 && x.detalhes === 1; }), detalhe: JSON.stringify(v) });
+      });
+    });
+}
+function comunicacao() {
+  var b = bloco('Comunicação frontend/backend');
+  return chamar('api_inicializar').then(function (d) {
+    linha(b, { nome: 'api_inicializar responde', ok: !!d.app, detalhe: d.app.nome + ' ' + d.app.versao });
+    linha(b, { nome: 'usuário reconhecido como administrador', ok: d.admin === true });
+    linha(b, { nome: '3 módulos disponíveis', ok: d.modulos.length === 3, detalhe: d.modulos.map(function (m) { return m.id; }).join(', ') });
+    linha(b, { nome: 'nenhum ID de planilha/pasta exposto ao navegador', ok: JSON.stringify(d).indexOf('193fmQN76') === -1 && JSON.stringify(d).indexOf('1ZPy8_') === -1 });
+  }).then(function () {
+    return chamar('api_salvarExame', 'TOXICOLOGICO', {}).then(function () { linha(b, { nome: 'payload vazio recusado', ok: false }); })
+      .catch(function (e) { linha(b, { nome: 'payload vazio recusado com erros por campo', ok: !!(e && e.erros && e.erros.length), detalhe: e && e.erros && e.erros.length + ' erros' }); });
+  });
+}
+document.getElementById('btn').addEventListener('click', function () {
+  var btn = this; btn.disabled = true; total = 0; falhas = 0;
+  document.getElementById('saida').textContent = ''; document.getElementById('resumo').textContent = 'Executando...';
+  comunicacao()
+    .then(function () { return etapa('planilha', 'Planilha CEA'); })
+    .then(function () { return etapa('cadastros', 'Cadastros'); })
+    .then(function () { return etapa('exames', 'Exames, PDFs e Drive'); })
+    .then(concorrencia)
+    .then(function () { return etapa('consultas', 'Histórico, filtros e dashboard'); })
+    .then(function () {
+      var r = document.getElementById('resumo');
+      r.textContent = 'Concluído: ' + (total - falhas) + ' de ' + total + ' verificações passaram.';
+      r.className = falhas ? 'falha' : 'ok';
+      btn.disabled = false;
+    });
+});
+</script>
+</body>
+</html>
