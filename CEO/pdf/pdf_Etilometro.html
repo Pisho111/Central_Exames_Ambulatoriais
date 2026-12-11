@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <?!= include('pdf/pdf_Estilos') ?>
+</head>
+<body>
+
+  <!-- Página 1 — Termo de Anuência -->
+  <div class="pagina">
+    <div class="logo"><?!= include('assets/LogoSOU') ?></div>
+    <div class="titulo" style="top:31mm">Teste Etilômetro (Bafômetro)</div>
+    <div class="subtitulo" style="top:42.5mm">Termo de Anuência</div>
+
+    <div class="linha rot" style="top:58mm">Identificação do Colaborador ou Terceiro:</div>
+    <div class="linha rot" style="top:65mm">Nome</div>
+    <div class="linha" style="top:71mm"><span class="rot">Completo:</span><span class="campo" style="width:89mm"><?= d.nome ?></span><span>DN</span><span class="campo" style="width:33mm"><?= d.dn ?></span></div>
+    <div class="linha" style="top:77.8mm"><span class="rot">Empresa:</span><span class="campo" style="width:131mm"><?= d.empresa ?></span></div>
+    <div class="linha" style="top:84.4mm"><span class="rot">Registro AC:</span><span class="campo" style="width:125mm"><?= d.registroAC ?></span></div>
+    <div class="linha" style="top:91mm"><span class="rot">Contato:</span><span class="campo" style="width:133mm"><?= d.contato ?></span></div>
+
+    <div class="termo" style="top:103mm"><?= d.termo ?></div>
+
+    <div class="linha" style="top:137.5mm"><span class="rot">Assinatura do colaborador ou terceiro:</span><span class="campo" style="width:82mm"></span></div>
+    <div class="linha" style="top:144mm"><span class="rot">Data:</span><span class="campo" style="width:28mm"><?= d.data ?></span>.</div>
+
+    <div class="rodape"><?= d.rodape ?></div>
+  </div>
+
+  <!-- Página 2 — Registro do teste -->
+  <div class="pagina ultima">
+    <div class="logo"><?!= include('assets/LogoSOU') ?></div>
+    <div class="titulo" style="top:31mm">Teste Etilômetro (Bafômetro)</div>
+
+    <div class="linha" style="top:48.5mm"><span class="rot">Nome do Examinador:</span><span class="campo" style="width:118mm"><?= d.examinador ?></span></div>
+    <div class="linha" style="top:55mm"><span class="rot">Registro COREN:</span><span class="campo" style="width:126mm"><?= d.coren ?></span></div>
+
+    <div class="linha rot" style="top:68mm">Motivo do teste:</div>
+    <? for (var i = 0; i < d.motivos.length; i++) { ?>
+    <div class="opcao" style="top:<?= (81 + i * 6.8).toFixed(1) ?>mm"><span class="par">(<span class="x"><?= d.motivos[i].marca ?></span>)</span> <?= d.motivos[i].rotulo ?></div>
+    <? } ?>
+
+    <div class="linha" style="top:128mm"><span class="rot">Data da realização:</span><span class="campo" style="width:24mm"><?= d.data ?></span></div>
+    <div class="linha" style="top:128mm; left:118mm; width:70mm"><span class="rot">Hora da realização:</span><span class="campo" style="width:16mm"><?= d.hora ?></span></div>
+
+    <div class="linha" style="top:140mm"><span class="rot">Nº Etilômetro:</span><span class="campo" style="width:52mm"><?= d.nEtilometro ?></span></div>
+    <div class="linha" style="top:146.4mm"><span class="rot">Valor detectado:</span><span class="campo" style="width:24mm"><?= d.valor ?></span>mg/l</div>
+    <div class="linha" style="top:146.4mm; left:118mm; width:70mm"><span class="rot">Nº Teste:</span><span class="campo" style="width:40mm"><?= d.nTeste ?></span></div>
+    <div class="linha" style="top:152.8mm; width:172mm"><span class="rot">Ocorrências:</span><span class="campo" style="width:147mm"><?= d.ocorrencias ?></span></div>
+
+    <div class="linha rot" style="top:174mm">Resultado:</div>
+    <div class="opcao negrito" style="top:180.6mm"><span class="par">(<span class="x"><?= d.marcaApto ?></span>)</span>Apto</div>
+    <div class="opcao negrito" style="top:187.2mm"><span class="par">(<span class="x"><?= d.marcaInapto ?></span>)</span>Inapto</div>
+
+    <div class="linha" style="top:202mm"><span class="rot">Assinatura do Examinador:</span><span class="campo" style="width:111mm"></span></div>
+    <div class="linha rot" style="top:208.5mm; left:41mm">(e carimbo)</div>
+
+    <div class="linha" style="top:221.5mm"><span class="rot">Data:</span><span class="campo" style="width:28mm"><?= d.data ?></span>.</div>
+
+    <div class="rodape"><?= d.rodape ?></div>
+  </div>
+
+</body>
+</html>

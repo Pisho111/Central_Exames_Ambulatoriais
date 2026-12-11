@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <?!= include('pdf/pdf_Estilos') ?>
+</head>
+<body>
+
+  <!-- Página 1 — Termo de Anuência -->
+  <div class="pagina">
+    <div class="logo"><?!= include('assets/LogoSOU') ?></div>
+    <div class="titulo" style="top:31mm">Teste Toxicológico (Urina)</div>
+    <div class="subtitulo" style="top:42.5mm">Termo de Anuência</div>
+
+    <div class="linha rot" style="top:58mm">Identificação do Colaborador ou Terceiro:</div>
+    <div class="linha rot" style="top:65mm">Nome</div>
+    <div class="linha" style="top:71mm"><span class="rot">Completo:</span><span class="campo" style="width:89mm"><?= d.nome ?></span><span>DN</span><span class="campo" style="width:33mm"><?= d.dn ?></span></div>
+    <div class="linha" style="top:77.8mm"><span class="rot">Empresa:</span><span class="campo" style="width:131mm"><?= d.empresa ?></span></div>
+    <div class="linha" style="top:84.4mm"><span class="rot">Registro AC:</span><span class="campo" style="width:125mm"><?= d.registroAC ?></span></div>
+    <div class="linha" style="top:91mm"><span class="rot">Contato:</span><span class="campo" style="width:133mm"><?= d.contato ?></span></div>
+
+    <div class="termo" style="top:103mm"><?= d.termo ?></div>
+
+    <div class="linha" style="top:144mm"><span class="rot">Assinatura do colaborador ou terceiro:</span><span class="campo" style="width:82mm"></span></div>
+    <div class="linha" style="top:150.5mm"><span class="rot">Data:</span><span class="campo" style="width:28mm"><?= d.data ?></span>.</div>
+
+    <div class="rodape"><?= d.rodape ?></div>
+  </div>
+
+  <!-- Página 2 — Registro da coleta e resultado -->
+  <div class="pagina ultima">
+    <div class="logo"><?!= include('assets/LogoSOU') ?></div>
+    <div class="titulo" style="top:31mm">Teste Toxicológico (Urina)</div>
+
+    <div class="linha" style="top:50mm"><span class="rot">Nome do Examinador:</span><span class="campo" style="width:118mm"><?= d.examinador ?></span></div>
+    <div class="linha" style="top:56.6mm"><span class="rot">Registro COREN:</span><span class="campo" style="width:126mm"><?= d.coren ?></span></div>
+
+    <div class="linha rot" style="top:71mm">Motivo do teste:</div>
+    <? for (var i = 0; i < d.motivos.length; i++) { ?>
+    <div class="opcao" style="top:<?= (84.5 + i * 6.8).toFixed(1) ?>mm"><span class="par">(<span class="x"><?= d.motivos[i].marca ?></span>)</span> <?= d.motivos[i].rotulo ?></div>
+    <? } ?>
+
+    <div class="linha" style="top:130.5mm"><span class="rot">Data da Coleta:</span><span class="campo" style="width:26mm"><?= d.data ?></span></div>
+    <div class="linha" style="top:137mm"><span class="rot">Hora da coleta:</span><span class="campo" style="width:16mm"><?= d.hora ?></span></div>
+    <div class="linha" style="top:143.5mm"><span class="rot">Temperatura da urina:</span><span class="campo" style="width:12mm"><?= d.temperatura ?></span>°C</div>
+    <div class="linha rot" style="top:150mm">Medicamentos que faz uso:</div>
+    <? for (var j = 0; j < 3; j++) { ?>
+    <div class="linha" style="top:<?= (156.5 + j * 6.6).toFixed(1) ?>mm"><span class="campo" style="width:150mm; padding-left:0"><?= d.medicamentos[j] ?></span></div>
+    <? } ?>
+
+    <div class="linha rot" style="top:183.5mm">Resultado do teste Urina:</div>
+    <div class="opcao negrito" style="top:190mm"><span class="par">(<span class="x"><?= d.marcaNegativo ?></span>)</span>negativo</div>
+    <div class="opcao" style="top:196.6mm"><span class="par">(<span class="x"><?= d.marcaPositivo ?></span>)</span><span class="negrito">positivo, para:</span><span class="campo" style="width:105mm"><?= d.positivoPara ?></span></div>
+    <div class="linha rot" style="top:203.2mm">Observação:</div>
+    <div class="linha" style="top:210mm"><span class="campo" style="width:126mm; padding-left:0"><?= d.observacao ?></span>.</div>
+
+    <div class="linha rot" style="top:217.5mm">Resultado:</div>
+    <div class="opcao negrito" style="top:224mm; left:44mm"><span class="par">(<span class="x"><?= d.marcaApto ?></span>)</span>Apto</div>
+    <div class="opcao negrito" style="top:230.6mm; left:44mm"><span class="par">(<span class="x"><?= d.marcaInapto ?></span>)</span>Inapto</div>
+
+    <div class="linha" style="top:243.5mm"><span class="rot">Assinatura do Examinador:</span><span class="campo" style="width:111mm"></span></div>
+    <div class="linha rot" style="top:250mm; left:41mm">(e carimbo)</div>
+
+    <div class="linha" style="top:263.5mm"><span class="rot">Data:</span><span class="campo" style="width:28mm"><?= d.data ?></span></div>
+
+    <div class="rodape"><?= d.rodape ?></div>
+  </div>
+
+</body>
+</html>

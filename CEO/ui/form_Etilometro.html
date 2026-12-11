@@ -1,0 +1,50 @@
+<script>
+/* ui/form_Etilometro — formulário do Teste Etilômetro (Bafômetro). Regras próprias deste módulo apenas. */
+Formularios.ETILOMETRO = {
+  secoes: [
+    'empregado',
+    'termo',
+    'tecnico',
+    {
+      titulo: 'Registro do teste',
+      desc: 'Dados do equipamento e da medição.',
+      montar: function (ctx) {
+        var lim = ctx.opcoes.limites || {};
+        return el('div', {}, [
+          campoMotivo(ctx),
+          el('div', { class: 'linha-campos', style: { marginTop: '16px' } }, camposDataHora(ctx, 'Data da realização', 'Hora da realização')),
+          el('div', { class: 'linha-campos', style: { marginTop: '16px' } }, [
+            entradaTexto(ctx, 'nEtilometro', 'Nº Etilômetro', { obrig: true, col: 'c-4', max: lim.nEtilometro || 30, semContador: true }),
+            entradaTexto(ctx, 'valor', 'Valor detectado (mg/l)', { obrig: true, col: 'c-4', max: 9, inputmode: 'decimal', placeholder: 'Ex.: 0,000', semContador: true }),
+            entradaTexto(ctx, 'nTeste', 'Nº Teste', { obrig: true, col: 'c-4', max: lim.nTeste || 30, semContador: true }),
+            entradaTexto(ctx, 'ocorrencias', 'Ocorrências', { col: 'c-12', max: lim.ocorrencias || 110 })
+          ])
+        ]);
+      }
+    },
+    {
+      titulo: 'Resultado',
+      desc: 'Conclusão do examinador.',
+      montar: function (ctx) { return campoResultado(ctx); }
+    }
+  ],
+
+  coletarCampos: function (ctx) {
+    var c = ctx.campos;
+    return {
+      nEtilometro: c.nEtilometro.value.trim(),
+      valor: c.valor.value.trim(),
+      nTeste: c.nTeste.value.trim(),
+      ocorrencias: c.ocorrencias.value.trim()
+    };
+  },
+
+  validarCliente: function (ctx, p) {
+    var e = [];
+    if (!p.campos.nEtilometro) e.push({ campo: 'nEtilometro', mensagem: 'Informe o número do etilômetro.' });
+    if (!/^\d{1,4}([.,]\d{1,3})?$/.test(p.campos.valor)) e.push({ campo: 'valor', mensagem: 'Informe o valor com até três casas decimais (ex.: 0,000).' });
+    if (!p.campos.nTeste) e.push({ campo: 'nTeste', mensagem: 'Informe o número do teste.' });
+    return e;
+  }
+};
+</script>

@@ -1,0 +1,32 @@
+<style>
+  /*
+   * Estilos compartilhados pelos PDFs de Toxicológico e Etilômetro.
+   * Página A4 (210 × 297 mm), posições em mm medidas sobre as vias originais.
+   * Usa apenas recursos suportados pelo conversor HTML→PDF do Google
+   * (sem flexbox/grid, sem fontes externas).
+   */
+  @page { size: A4; margin: 0; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 10.5pt; }
+  .pagina { position: relative; width: 210mm; height: 296mm; overflow: hidden; page-break-after: always; }
+  .pagina.ultima { page-break-after: auto; }
+
+  .logo { position: absolute; left: 10mm; top: 7mm; width: 48mm; height: 20mm; }
+  .logo img { width: 48mm; height: auto; }
+
+  .titulo { position: absolute; left: 0; width: 210mm; text-align: center; font-weight: bold; font-size: 15pt; }
+  .subtitulo { position: absolute; left: 0; width: 210mm; text-align: center; font-weight: bold; font-size: 11pt; }
+
+  .linha { position: absolute; left: 27mm; width: 156mm; white-space: nowrap; }
+  .rot { font-weight: bold; }
+  .campo { display: inline-block; border-bottom: 0.8pt solid #000; height: 4.6mm; vertical-align: bottom;
+           padding-left: 1.5mm; font-size: 10.5pt; overflow: hidden; white-space: nowrap; }
+  .termo { position: absolute; left: 27mm; width: 152mm; text-align: justify; line-height: 6.9mm; font-size: 10.5pt; }
+
+  .opcao { position: absolute; left: 27mm; white-space: nowrap; }
+  .par { display: inline-block; width: 11mm; }
+  .par .x { display: inline-block; width: 9mm; text-align: center; font-weight: bold; }
+  .negrito { font-weight: bold; }
+
+  .rodape { position: absolute; left: 0; width: 210mm; top: 281mm; text-align: center; font-weight: bold; font-size: 10pt; }
+</style>

@@ -1,0 +1,77 @@
+<script>
+/* ui/form_Toxicologico — formulário do Teste Toxicológico (Urina). Regras próprias deste módulo apenas. */
+Formularios.TOXICOLOGICO = {
+  secoes: [
+    'empregado',
+    'termo',
+    'tecnico',
+    {
+      titulo: 'Registro da coleta',
+      desc: 'Dados da coleta de urina.',
+      montar: function (ctx) {
+        var lim = ctx.opcoes.limites || {};
+        var temp = entradaTexto(ctx, 'temperatura', 'Temperatura da urina (°C)', { obrig: true, col: 'c-4', max: 5, inputmode: 'decimal', placeholder: 'Ex.: 35,5', semContador: true });
+        var med = [1, 2, 3].map(function (n) {
+          return entradaTexto(ctx, 'medicamento' + n, n === 1 ? 'Medicamentos que faz uso' : 'Medicamentos (linha ' + n + ')', { col: 'c-12', max: lim.medicamento || 90, ajuda: n === 1 ? 'Até três linhas, como no formulário impresso.' : null });
+        });
+        return el('div', {}, [
+          campoMotivo(ctx),
+          el('div', { class: 'linha-campos', style: { marginTop: '16px' } }, camposDataHora(ctx, 'Data da coleta', 'Hora da coleta', 'c-4').concat([temp])),
+          el('div', { class: 'linha-campos', style: { marginTop: '16px' } }, med)
+        ]);
+      }
+    },
+    {
+      titulo: 'Resultado',
+      desc: 'Resultado do teste de urina e conclusão do examinador.',
+      montar: function (ctx) {
+        var lim = ctx.opcoes.limites || {};
+        var grupo = grupoOpcoes('resultadoUrina', [{ valor: 'negativo', rotulo: 'Negativo' }, { valor: 'positivo', rotulo: 'Positivo' }], {
+          onchange: function () { atualizarPositivo(ctx); }
+        });
+        var positivo = entradaTexto(ctx, 'positivoPara', 'Positivo, para', { col: 'c-12', max: lim.positivoPara || 60 });
+        ctx.blocoPositivo = positivo;
+        var obs = entradaTexto(ctx, 'observacao', 'Observação', { col: 'c-12', max: lim.observacao || 110 });
+        return el('div', {}, [
+          campoBloco({ campo: 'resultadoUrina', rotulo: 'Resultado do teste de urina', obrig: true }, grupo),
+          el('div', { class: 'linha-campos', style: { marginTop: '14px' } }, [positivo, obs]),
+          el('div', { style: { marginTop: '16px' } }, [campoResultado(ctx)])
+        ]);
+      }
+    }
+  ],
+
+  aoMontar: function (ctx) { atualizarPositivo(ctx); },
+
+  coletarCampos: function (ctx) {
+    var c = ctx.campos;
+    return {
+      temperatura: c.temperatura.value.trim(),
+      medicamento1: c.medicamento1.value.trim(),
+      medicamento2: c.medicamento2.value.trim(),
+      medicamento3: c.medicamento3.value.trim(),
+      resultadoUrina: valorRadio(ctx.raiz, 'resultadoUrina'),
+      positivoPara: c.positivoPara.value.trim(),
+      observacao: c.observacao.value.trim()
+    };
+  },
+
+  validarCliente: function (ctx, p) {
+    var e = [];
+    if (!/^\d{1,3}([.,]\d)?$/.test(p.campos.temperatura)) e.push({ campo: 'temperatura', mensagem: 'Informe a temperatura com até uma casa decimal (ex.: 35,5).' });
+    if (!p.campos.resultadoUrina) e.push({ campo: 'resultadoUrina', mensagem: 'Selecione o resultado do teste de urina.' });
+    if (p.campos.resultadoUrina === 'positivo' && !p.campos.positivoPara) e.push({ campo: 'positivoPara', mensagem: 'Informe para qual substância o resultado foi positivo.' });
+    return e;
+  }
+};
+
+/** "Positivo, para" só fica habilitado quando o resultado da urina é positivo. */
+function atualizarPositivo(ctx) {
+  var positivo = valorRadio(ctx.raiz, 'resultadoUrina') === 'positivo';
+  var input = ctx.campos.positivoPara;
+  input.disabled = !positivo;
+  if (!positivo) input.value = '';
+  ctx.blocoPositivo.querySelector('label').className = positivo ? 'obrig' : '';
+  ctx.blocoPositivo.style.opacity = positivo ? '1' : '.55';
+}
+</script>
