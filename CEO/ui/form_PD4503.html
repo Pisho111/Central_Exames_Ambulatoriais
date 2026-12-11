@@ -1,0 +1,193 @@
+<script>
+/*
+ * ui/form_PD4503 — Ensaio de Vedação Qualitativo de EPR.
+ * Mesmos campos, opções e regras do formulário original (legado/PD4503_original/Index.html),
+ * reorganizados no padrão visual da CEO. O PDF continua sendo o template original.
+ */
+(function () {
+  function opcoesPD(ctx, campo, rotulo, opcoes, opc) {
+    opc = opc || {};
+    ctx.radiosPD = ctx.radiosPD || [];
+    ctx.radiosPD.push(campo);
+    return campoBloco({ campo: campo, rotulo: rotulo, obrig: opc.obrig, col: opc.col, ajuda: opc.ajuda },
+      grupoOpcoes(campo, opcoes.map(function (o) { return { valor: o[0], rotulo: o[1] }; }), { onchange: opc.onchange }));
+  }
+  function dataPD(ctx, campo, rotulo, opc) {
+    opc = opc || {};
+    var i = el('input', { type: 'text', value: opc.valor || '' });
+    mascaraData(i);
+    ctx.campos = ctx.campos || {};
+    ctx.campos[campo] = i;
+    return campoBloco({ campo: campo, rotulo: rotulo, col: opc.col || 'c-4', obrig: opc.obrig, ajuda: opc.ajuda }, i);
+  }
+  function grade() { return el('div', { class: 'linha-campos', style: { marginTop: '14px' } }, Array.prototype.slice.call(arguments)); }
+  var SIM_NAO = [['SIM', 'Sim'], ['NAO', 'Não']];
+  var SAT = [['SATISFATORIO', 'Satisfatório'], ['DEFICIENTE', 'Deficiente'], ['NA', 'N/A']];
+
+  Formularios.PD4503 = {
+    secoes: [
+      'empregado',
+      {
+        titulo: 'Dados funcionais e data do ensaio',
+        desc: 'Informações do PD 4503 complementares ao cadastro.',
+        montar: function (ctx) {
+          ctx.inData = el('input', { type: 'text', value: Estado.hoje });
+          mascaraData(ctx.inData);
+          return grade(
+            campoBloco({ campo: 'data', rotulo: 'Data do ensaio', obrig: true, col: 'c-3', ajuda: 'Preenchida com a data de hoje; pode ser alterada.' }, ctx.inData),
+            entradaTexto(ctx, 'ramal', 'Ramal', { col: 'c-3', max: 30, semContador: true }),
+            entradaTexto(ctx, 'setor', 'Sigla/Setor', { col: 'c-3', max: 80, semContador: true }),
+            entradaTexto(ctx, 'funcao', 'Função', { col: 'c-3', max: 100, semContador: true })
+          );
+        }
+      },
+      {
+        titulo: 'Tipo de teste sensitivo',
+        montar: function (ctx) {
+          return el('div', {}, [
+            opcoesPD(ctx, 'tipoSensitivo', 'Agente utilizado', [['FUMOS_IRRITANTES', 'Fumos irritantes'], ['SACARINA', 'Sacarina'], ['BITREX', 'Bitrex'], ['OUTRO', 'Outro(s)']], { obrig: true }),
+            grade(entradaTexto(ctx, 'tipoSensitivoOutro', 'Outro(s): especifique', { col: 'c-6', max: 100 }))
+          ]);
+        }
+      },
+      {
+        titulo: 'Respirador',
+        desc: 'Características do equipamento utilizado.',
+        montar: function (ctx) {
+          return el('div', {}, [
+            grade(
+              opcoesPD(ctx, 'respValvula', 'Válvula', [['VALVULADO', 'Valvulado'], ['SEM_VALVULA', 'Sem válvula de exalação']], { col: 'c-6' }),
+              entradaTexto(ctx, 'respModelo', 'Modelo', { col: 'c-3', max: 80, semContador: true, placeholder: 'Ex.: 3M 8210' }),
+              entradaTexto(ctx, 'respCA', 'C.A.', { col: 'c-3', max: 40, semContador: true })
+            ),
+            grade(
+              opcoesPD(ctx, 'respTipo', 'Tipo', [['QUARTO_FACE', '1/4 da face'], ['MEIA_FACE', 'Meia face'], ['FACE_INTEIRA', 'Face inteira'], ['SEM_MANUTENCAO', 'Sem manutenção']], { col: 'c-8' }),
+              opcoesPD(ctx, 'respPff', 'Classe', [['PFF1', 'PFF1'], ['PFF2', 'PFF2'], ['PFF3', 'PFF3']], { col: 'c-4' })
+            ),
+            grade(opcoesPD(ctx, 'respTamanho', '3.1 Tamanho do respirador', [['P', 'P'], ['M', 'M'], ['G', 'G'], ['UNICO', 'Tamanho único']])),
+            el('div', { class: 'rotulo', style: { marginTop: '16px' }, text: '3.2 Filtro(s) utilizado(s)' }),
+            grade(
+              entradaTexto(ctx, 'filtro1Modelo', 'Filtro 1 — Modelo', { col: 'c-4', max: 70, semContador: true }),
+              entradaTexto(ctx, 'filtro1CA', 'Filtro 1 — C.A.', { col: 'c-4', max: 35, semContador: true }),
+              dataPD(ctx, 'filtro1Data', 'Filtro 1 — Data indicada'),
+              entradaTexto(ctx, 'filtro2Modelo', 'Filtro 2 — Modelo', { col: 'c-4', max: 70, semContador: true }),
+              entradaTexto(ctx, 'filtro2CA', 'Filtro 2 — C.A.', { col: 'c-4', max: 35, semContador: true }),
+              dataPD(ctx, 'filtro2Data', 'Filtro 2 — Data indicada')
+            )
+          ]);
+        }
+      },
+      {
+        titulo: 'Ensaio',
+        desc: 'Bombeadas, correção de visão, teste qualitativo de vedação e exercícios.',
+        montar: function (ctx) {
+          var exercicios = ['Respirar normalmente', 'Respirar profundamente', 'Mover a cabeça de um lado para outro',
+            'Mover a cabeça para cima e para baixo', 'Ler um texto', 'Corrida lenta no mesmo lugar', 'Respirar normalmente'];
+          return el('div', {}, [
+            grade(
+              opcoesPD(ctx, 'bombeadas', 'Número de bombeadas', [['10', '10'], ['20', '20'], ['30', '30']], { col: 'c-6' }),
+              opcoesPD(ctx, 'correcaoVisao', 'Correção de visão', [['OCULOS', 'Óculos'], ['LENTE_CONTATO', 'Lente de contato'], ['NA', 'N/A']], { col: 'c-6' })
+            ),
+            grade(
+              opcoesPD(ctx, 'pressaoPositiva', '6.1 Pressão positiva (fechar válvula de exalação)', SAT, { col: 'c-6' }),
+              opcoesPD(ctx, 'pressaoNegativa', '6.2 Pressão negativa (fechar abertura de entrada)', SAT, { col: 'c-6' })
+            ),
+            grade(opcoesPD(ctx, 'resultadoVedacao', '6.3 Resultado do teste', [['SATISFATORIO', 'Satisfatório'], ['DEFICIENTE', 'Deficiente']], { obrig: true })),
+            el('div', { class: 'rotulo', style: { marginTop: '16px' }, text: '7. Exercícios' }),
+            grade.apply(null, exercicios.map(function (t, i) {
+              return opcoesPD(ctx, 'exercicio' + (i + 1), (i + 1) + '. ' + t, SIM_NAO, { col: 'c-6' });
+            }))
+          ]);
+        }
+      },
+      {
+        titulo: 'Uso do respirador',
+        montar: function (ctx) {
+          return el('div', {}, [
+            grade(
+              entradaTexto(ctx, 'comentarios', '8. Comentários', { col: 'c-12', max: 300 }),
+              entradaTexto(ctx, 'agentesRisco', '9. Agentes de risco que o empregado mencionou estar exposto', { col: 'c-12', max: 220, placeholder: 'Ex.: poeira, vapores orgânicos' }),
+              entradaTexto(ctx, 'horasDia', '10. Horas por dia', { col: 'c-3', max: 4, inputmode: 'decimal', semContador: true }),
+              entradaTexto(ctx, 'diasSemana', 'Dias por semana', { col: 'c-3', max: 1, inputmode: 'numeric', semContador: true }),
+              opcoesPD(ctx, 'esforcoFisico', '11. Esforços de levantamento de pesos maiores que 17 kg durante o uso?', SIM_NAO, { col: 'c-6' })
+            ),
+            grade(opcoesPD(ctx, 'aceitacao', '12. Aceitação do respirador pelo empregado', [['APROVADO', 'Aprovado'], ['REPROVADO', 'Reprovado']]))
+          ]);
+        }
+      },
+      'tecnico',
+      {
+        titulo: 'Operador e assinaturas',
+        desc: 'O operador do ensaio é o examinador selecionado acima.',
+        montar: function (ctx) {
+          return grade(
+            entradaTexto(ctx, 'operadorMatricula', 'Matrícula do operador', { col: 'c-4', max: 40, semContador: true }),
+            entradaTexto(ctx, 'assinaturaEmpregado', 'Assinatura do empregado', { col: 'c-8', max: 160, semContador: true, ajuda: 'Se ficar vazio, usa o nome do empregado, como no PD 4503 original.' })
+          );
+        }
+      },
+      {
+        titulo: 'Adaptação do empregado ao respirador',
+        desc: 'Avaliação após 7 dias de uso.',
+        montar: function (ctx) {
+          return grade(
+            opcoesPD(ctx, 'adaptacaoResultado', 'Resultado', [['APROVADO', 'Aprovado'], ['REPROVADO', 'Reprovado']], { col: 'c-4' }),
+            dataPD(ctx, 'adaptacaoData', 'Data'),
+            entradaTexto(ctx, 'adaptacaoAssinatura', 'Assinatura', { col: 'c-4', max: 120, semContador: true })
+          );
+        }
+      },
+      {
+        titulo: 'Avaliação médica — uso de respiradores',
+        desc: 'Preenchimento de responsabilidade médica.',
+        montar: function (ctx) {
+          var perguntas = [['medDeformidades', '1. Deformidades faciais'], ['medDoencasPulmonares', '2. Doenças pulmonares'],
+            ['medDoencasCardiovasculares', '3. Doenças cardiovasculares'], ['medDoencasNeurologicas', '4. Doenças neurológicas'],
+            ['medAlteracoesPsiquiatricas', '5. Alterações psiquiátricas']];
+          return el('div', {}, [
+            grade.apply(null, perguntas.map(function (p) { return opcoesPD(ctx, p[0], p[1], SIM_NAO, { col: 'c-6' }); })
+              .concat([entradaTexto(ctx, 'medOutro', '6. Outro(s)', { col: 'c-12', max: 150 })])),
+            grade(
+              opcoesPD(ctx, 'medEspirometria', '7. Realizou espirometria?', SIM_NAO, { col: 'c-4' }),
+              dataPD(ctx, 'medEspirometriaData', 'Data da espirometria'),
+              opcoesPD(ctx, 'medEspirometriaResultado', '8. Resultado', [['NORMAL', 'Normal'], ['ANORMAL', 'Anormal']], { col: 'c-4' }),
+              entradaTexto(ctx, 'medEspirometriaDescricao', 'Descrição', { col: 'c-12', max: 180 })
+            ),
+            grade(opcoesPD(ctx, 'resultadoMedico', 'Resultado da avaliação médica', [
+              ['SEM_RESTRICOES', 'Liberado sem restrições ao uso de máscara'],
+              ['RESTRICAO_ESFORCO', 'Liberado com restrições a esforços físicos'],
+              ['RESTRICOES', 'Apresenta no momento restrições ao uso da máscara'],
+              ['CONTRAINDICACAO', 'Contraindicações definitivas para o uso da máscara']])),
+            grade(
+              entradaTexto(ctx, 'tipoRestricao', 'Tipo de restrição', { col: 'c-12', max: 180 }),
+              dataPD(ctx, 'dataProximoTeste', 'Data do próximo teste', { col: 'c-3' }),
+              dataPD(ctx, 'dataProximaEspirometria', 'Data próxima espirometria', { col: 'c-3' }),
+              entradaTexto(ctx, 'cidade', 'Cidade', { col: 'c-3', max: 80, semContador: true }),
+              dataPD(ctx, 'dataAvaliacao', 'Data da avaliação', { col: 'c-3', valor: Estado.hoje }),
+              entradaTexto(ctx, 'medicoNome', 'Nome do médico', { col: 'c-6', max: 120, semContador: true }),
+              el('div', { class: 'campo c-6' }, [el('span', { class: 'rotulo', text: 'Ass./Carimbo — Médico' }), el('div', { class: 'ajuda', text: 'Campo para assinatura e carimbo no documento impresso.' })])
+            )
+          ]);
+        }
+      }
+    ],
+
+    aoMontar: function (ctx) { ctx.campos.cidade.value = 'Timóteo'; },
+
+    coletarCampos: function (ctx) {
+      var c = {};
+      Object.keys(ctx.campos).forEach(function (k) { c[k] = ctx.campos[k].value.trim(); });
+      (ctx.radiosPD || []).forEach(function (k) { c[k] = valorRadio(ctx.raiz, k); });
+      return c;
+    },
+
+    validarCliente: function (ctx, p) {
+      var e = [];
+      if (!p.campos.tipoSensitivo) e.push({ campo: 'tipoSensitivo', mensagem: 'Selecione o tipo de teste sensitivo.' });
+      if (p.campos.tipoSensitivo === 'OUTRO' && !p.campos.tipoSensitivoOutro) e.push({ campo: 'tipoSensitivoOutro', mensagem: 'Especifique o outro agente do teste sensitivo.' });
+      if (!p.campos.resultadoVedacao) e.push({ campo: 'resultadoVedacao', mensagem: 'Informe o resultado do teste de vedação.' });
+      return e;
+    }
+  };
+})();
+</script>
