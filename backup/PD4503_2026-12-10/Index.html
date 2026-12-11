@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <title>PD 4503 | Ensaio de Vedação</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">A</div>
+      <div>
+        <div class="brand-title">PD 4503</div>
+        <div class="brand-subtitle">Ensaio de Vedação Qualitativo de EPR</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="version-tag">PD 4503 v.4</span>
+      <span class="secure-label"><span class="secure-dot"></span> Ambiente corporativo</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="intro-panel">
+      <div class="eyebrow">REGISTRO DE ENSAIO</div>
+      <h1>Preenchimento do PD 4503</h1>
+      <p>Registre o ensaio, confira os dados e gere o documento oficial em PDF para armazenamento no Google Drive.</p>
+      <div class="flow-mini">
+        <div class="flow-step active"><span>1</span><div><b>Preencher</b><small>Informações do ensaio</small></div></div>
+        <div class="flow-step"><span>2</span><div><b>Gerar PDF</b><small>Documento A4 em uma página</small></div></div>
+        <div class="flow-step"><span>3</span><div><b>Arquivar</b><small>Drive + link na planilha</small></div></div>
+      </div>
+      <div class="notice"><b>Atenção</b><p>Não realizar o ensaio se o usuário estiver com pelos faciais (barba/cavanhaque).</p></div>
+      <div class="side-foot">Os dados médicos e ocupacionais devem ser acessados somente por pessoas autorizadas.</div>
+    </aside>
+
+    <section class="workspace">
+      <div class="workspace-heading">
+        <div><div class="eyebrow">NOVO REGISTRO</div><h2>Dados do ensaio</h2></div>
+        <div class="heading-actions"><button type="button" class="button button-quiet" id="btnReset">Limpar formulário</button></div>
+      </div>
+
+      <form id="pdForm" autocomplete="off">
+        <section class="form-section">
+          <div class="section-heading"><span class="section-number">01</span><div><h3>Identificação</h3><p>Dados funcionais do empregado.</p></div></div>
+          <div class="form-grid cols-4">
+            <label class="field span-2"><span>Nome do empregado <em>*</em></span><input name="nome" id="nome" maxlength="160" required placeholder="Nome completo"></label>
+            <label class="field"><span>R/3 / Matrícula <em>*</em></span><input name="r3" maxlength="40" required placeholder="Ex.: R3-001"></label>
+            <label class="field"><span>Data do ensaio <em>*</em></span><input type="date" name="dataEnsaio" id="dataEnsaio" required></label>
+            <label class="field"><span>Ramal</span><input name="ramal" maxlength="30"></label>
+            <label class="field"><span>Sigla/Setor</span><input name="setor" maxlength="80"></label>
+            <label class="field span-2"><span>Função</span><input name="funcao" maxlength="100"></label>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="section-number">02</span><div><h3>Tipo de teste sensitivo</h3><p>Selecione o agente utilizado.</p></div></div>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="tipoSensitivo" value="FUMOS_IRRITANTES" required><span>Fumos irritantes</span></label>
+            <label class="choice"><input type="radio" name="tipoSensitivo" value="SACARINA"><span>Sacarina</span></label>
+            <label class="choice"><input type="radio" name="tipoSensitivo" value="BITREX"><span>Bitrex</span></label>
+            <label class="choice"><input type="radio" name="tipoSensitivo" value="OUTRO"><span>Outro(s)</span></label>
+            <input class="inline-other" name="tipoSensitivoOutro" placeholder="Especifique" maxlength="100">
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="section-number">03</span><div><h3>Respirador</h3><p>Características do equipamento utilizado.</p></div></div>
+          <div class="sub-label">Válvula</div>
+          <div class="choice-row compact">
+            <label class="choice"><input type="radio" name="respValvula" value="VALVULADO"><span>Valvulado</span></label>
+            <label class="choice"><input type="radio" name="respValvula" value="SEM_VALVULA"><span>Sem válvula de exalação</span></label>
+            <label class="field inline-field"><span>Modelo</span><input name="respModelo" maxlength="80" placeholder="Ex.: 3M 8210"></label>
+            <label class="field inline-field"><span>C.A.</span><input name="respCA" maxlength="40"></label>
+          </div>
+          <div class="sub-label">Tipo</div>
+          <div class="choice-row wrap">
+            <label class="choice"><input type="radio" name="respTipo" value="QUARTO_FACE"><span>1/4 da face</span></label>
+            <label class="choice"><input type="radio" name="respTipo" value="MEIA_FACE"><span>Meia face</span></label>
+            <label class="choice"><input type="radio" name="respTipo" value="FACE_INTEIRA"><span>Face inteira</span></label>
+            <label class="choice"><input type="radio" name="respTipo" value="SEM_MANUTENCAO"><span>Sem manutenção</span></label>
+            <label class="choice"><input type="radio" name="respPff" value="PFF1"><span>PFF1</span></label>
+            <label class="choice"><input type="radio" name="respPff" value="PFF2"><span>PFF2</span></label>
+            <label class="choice"><input type="radio" name="respPff" value="PFF3"><span>PFF3</span></label>
+          </div>
+          <div class="sub-label">3.1 Tamanho do respirador</div>
+          <div class="choice-row compact">
+            <label class="choice"><input type="radio" name="respTamanho" value="P"><span>P</span></label>
+            <label class="choice"><input type="radio" name="respTamanho" value="M"><span>M</span></label>
+            <label class="choice"><input type="radio" name="respTamanho" value="G"><span>G</span></label>
+            <label class="choice"><input type="radio" name="respTamanho" value="UNICO"><span>Tamanho único</span></label>
+          </div>
+          <div class="sub-label">3.2 Filtro(s) utilizado(s)</div>
+          <div class="filter-grid">
+            <div class="filter-head"><span></span><span>Modelo</span><span>C.A.</span><span>Data indicada</span></div>
+            <div class="filter-row"><b>Filtro 1</b><input name="filtro1Modelo" maxlength="70"><input name="filtro1CA" maxlength="35"><input type="date" name="filtro1Data"></div>
+            <div class="filter-row"><b>Filtro 2</b><input name="filtro2Modelo" maxlength="70"><input name="filtro2CA" maxlength="35"><input type="date" name="filtro2Data"></div>
+          </div>
+        </section>
+
+        <div class="form-grid-two">
+          <section class="form-section">
+            <div class="section-heading"><span class="section-number">04</span><div><h3>Número de bombeadas</h3></div></div>
+            <div class="choice-row compact">
+              <label class="choice"><input type="radio" name="bombeadas" value="10"><span>10</span></label>
+              <label class="choice"><input type="radio" name="bombeadas" value="20"><span>20</span></label>
+              <label class="choice"><input type="radio" name="bombeadas" value="30"><span>30</span></label>
+            </div>
+          </section>
+          <section class="form-section">
+            <div class="section-heading"><span class="section-number">05</span><div><h3>Correção de visão</h3></div></div>
+            <div class="choice-row compact wrap">
+              <label class="choice"><input type="radio" name="correcaoVisao" value="OCULOS"><span>Óculos</span></label>
+              <label class="choice"><input type="radio" name="correcaoVisao" value="LENTE_CONTATO"><span>Lente de contato</span></label>
+              <label class="choice"><input type="radio" name="correcaoVisao" value="NA"><span>N/A</span></label>
+            </div>
+          </section>
+        </div>
+
+        <div class="form-grid-two align-stretch">
+          <section class="form-section">
+            <div class="section-heading"><span class="section-number">06</span><div><h3>Teste qualitativo de vedação</h3></div></div>
+            <label class="field"><span>6.1 Teste de pressão positiva <small>(Fechar válvula de exalação)</small></span>
+              <select name="pressaoPositiva"><option value="">Selecione</option><option value="SATISFATORIO">Satisfatório</option><option value="DEFICIENTE">Deficiente</option><option value="NA">N/A</option></select>
+            </label>
+            <label class="field"><span>6.2 Teste de pressão negativa <small>(Fechar abertura de entrada)</small></span>
+              <select name="pressaoNegativa"><option value="">Selecione</option><option value="SATISFATORIO">Satisfatório</option><option value="DEFICIENTE">Deficiente</option><option value="NA">N/A</option></select>
+            </label>
+            <label class="field"><span>6.3 Resultado do teste</span>
+              <select name="resultadoVedacao" required><option value="">Selecione</option><option value="SATISFATORIO">Satisfatório</option><option value="DEFICIENTE">Deficiente</option></select>
+            </label>
+          </section>
+          <section class="form-section">
+            <div class="section-heading"><span class="section-number">07</span><div><h3>Exercícios</h3><p>Marque Sim ou Não para cada exercício.</p></div></div>
+            <div class="exercise-grid">
+              <div class="exercise-head"><span>Exercício</span><span>Sim</span><span>Não</span></div>
+              <div class="exercise-row"><span>1. Respirar normalmente</span><label><input type="radio" name="exercicio1" value="SIM"></label><label><input type="radio" name="exercicio1" value="NAO"></label></div>
+              <div class="exercise-row"><span>2. Respirar profundamente</span><label><input type="radio" name="exercicio2" value="SIM"></label><label><input type="radio" name="exercicio2" value="NAO"></label></div>
+              <div class="exercise-row"><span>3. Mover a cabeça de um lado para outro</span><label><input type="radio" name="exercicio3" value="SIM"></label><label><input type="radio" name="exercicio3" value="NAO"></label></div>
+              <div class="exercise-row"><span>4. Mover a cabeça para cima e para baixo</span><label><input type="radio" name="exercicio4" value="SIM"></label><label><input type="radio" name="exercicio4" value="NAO"></label></div>
+              <div class="exercise-row"><span>5. Ler um texto</span><label><input type="radio" name="exercicio5" value="SIM"></label><label><input type="radio" name="exercicio5" value="NAO"></label></div>
+              <div class="exercise-row"><span>6. Corrida lenta no mesmo lugar</span><label><input type="radio" name="exercicio6" value="SIM"></label><label><input type="radio" name="exercicio6" value="NAO"></label></div>
+              <div class="exercise-row"><span>7. Respirar normalmente</span><label><input type="radio" name="exercicio7" value="SIM"></label><label><input type="radio" name="exercicio7" value="NAO"></label></div>
+            </div>
+          </section>
+        </div>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="section-number">08</span><div><h3>Comentários</h3></div></div>
+          <textarea name="comentarios" rows="2" maxlength="300" placeholder="Observações do ensaio"></textarea>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="section-number">09</span><div><h3>Agentes de risco</h3><p>Agentes de risco que o empregado mencionou estar exposto.</p></div></div>
+          <textarea name="agentesRisco" rows="2" maxlength="220" placeholder="Ex.: poeira, vapores orgânicos"></textarea>
+        </section>
+
+        <div class="form-grid-two">
+          <section class="form-section">
+            <div class="section-heading"><span class="section-number">10</span><div><h3>Tempo de uso</h3></div></div>
+            <div class="form-grid cols-2">
+              <label class="field"><span>Horas por dia</span><input type="number" name="horasDia" min="0" max="24" step="0.5"></label>
+              <label class="field"><span>Dias por semana</span><input type="number" name="diasSemana" min="0" max="7" step="1"></label>
+            </div>
+          </section>
+          <section class="form-section">
+            <div class="section-heading"><span class="section-number">11</span><div><h3>Esforço físico</h3></div></div>
+            <p class="question">O empregado realizará esforços físicos de levantamento de pesos maiores que 17 kg durante o uso da máscara?</p>
+            <div class="choice-row compact"><label class="choice"><input type="radio" name="esforcoFisico" value="SIM"><span>Sim</span></label><label class="choice"><input type="radio" name="esforcoFisico" value="NAO"><span>Não</span></label></div>
+          </section>
+        </div>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="section-number">12</span><div><h3>Aceitação do respirador pelo empregado</h3></div></div>
+          <div class="choice-row compact">
+            <label class="choice"><input type="radio" name="aceitacao" value="APROVADO"><span>Aprovado</span></label>
+            <label class="choice"><input type="radio" name="aceitacao" value="REPROVADO"><span>Reprovado</span></label>
+          </div>
+          <div class="form-grid cols-3 top-gap">
+            <label class="field"><span>Nome do operador do ensaio <em>*</em></span><input name="operadorNome" required maxlength="120"></label>
+            <label class="field"><span>Matrícula do operador</span><input name="operadorMatricula" maxlength="40"></label>
+            <label class="field"><span>Assinatura do empregado</span><input name="assinaturaEmpregado" id="assinaturaEmpregado" maxlength="160"></label>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading"><span class="section-number">13</span><div><h3>Adaptação do empregado ao respirador</h3><p>Avaliação após 7 dias de uso.</p></div></div>
+          <div class="form-grid cols-3">
+            <div class="field"><span>Resultado</span><div class="choice-row compact"><label class="choice"><input type="radio" name="adaptacaoResultado" value="APROVADO"><span>Aprovado</span></label><label class="choice"><input type="radio" name="adaptacaoResultado" value="REPROVADO"><span>Reprovado</span></label></div></div>
+            <label class="field"><span>Data</span><input type="date" name="adaptacaoData"></label>
+            <label class="field"><span>Assinatura</span><input name="adaptacaoAssinatura" maxlength="120"></label>
+          </div>
+        </section>
+
+        <section class="form-section medical-section">
+          <div class="section-heading"><span class="section-number">14</span><div><h3>Avaliação médica — uso de respiradores</h3><p>Preenchimento de responsabilidade médica.</p></div></div>
+          <div class="medical-grid">
+            <div class="medical-questions">
+              <div class="medical-row"><span>1. Deformidades faciais</span><label><input type="radio" name="medDeformidades" value="SIM"> Sim</label><label><input type="radio" name="medDeformidades" value="NAO"> Não</label></div>
+              <div class="medical-row"><span>2. Doenças pulmonares</span><label><input type="radio" name="medDoencasPulmonares" value="SIM"> Sim</label><label><input type="radio" name="medDoencasPulmonares" value="NAO"> Não</label></div>
+              <div class="medical-row"><span>3. Doenças cardiovasculares</span><label><input type="radio" name="medDoencasCardiovasculares" value="SIM"> Sim</label><label><input type="radio" name="medDoencasCardiovasculares" value="NAO"> Não</label></div>
+              <div class="medical-row"><span>4. Doenças neurológicas</span><label><input type="radio" name="medDoencasNeurologicas" value="SIM"> Sim</label><label><input type="radio" name="medDoencasNeurologicas" value="NAO"> Não</label></div>
+              <div class="medical-row"><span>5. Alterações psiquiátricas</span><label><input type="radio" name="medAlteracoesPsiquiatricas" value="SIM"> Sim</label><label><input type="radio" name="medAlteracoesPsiquiatricas" value="NAO"> Não</label></div>
+              <label class="field"><span>6. Outro(s)</span><input name="medOutro" maxlength="150"></label>
+              <div class="medical-row"><span>7. Realizou espirometria?</span><label><input type="radio" name="medEspirometria" value="SIM"> Sim</label><label><input type="radio" name="medEspirometria" value="NAO"> Não</label></div>
+              <div class="form-grid cols-2">
+                <label class="field"><span>Data da espirometria</span><input type="date" name="medEspirometriaData"></label>
+                <label class="field"><span>8. Resultado</span><select name="medEspirometriaResultado"><option value="">Selecione</option><option value="NORMAL">Normal</option><option value="ANORMAL">Anormal</option></select></label>
+              </div>
+              <label class="field"><span>Descrição</span><input name="medEspirometriaDescricao" maxlength="180"></label>
+            </div>
+            <div class="medical-result">
+              <div class="sub-label">Resultado da avaliação médica</div>
+              <label class="choice medical-choice"><input type="radio" name="resultadoMedico" value="SEM_RESTRICOES"><span>Empregado está liberado sem restrições ao uso de máscara.</span></label>
+              <label class="choice medical-choice"><input type="radio" name="resultadoMedico" value="RESTRICAO_ESFORCO"><span>Empregado está liberado para o uso da máscara com restrições a realizações de esforços físicos.</span></label>
+              <label class="choice medical-choice"><input type="radio" name="resultadoMedico" value="RESTRICOES"><span>O empregado apresenta no momento restrições ao uso da máscara.</span></label>
+              <label class="field"><span>Tipo de restrição</span><input name="tipoRestricao" maxlength="180"></label>
+              <label class="choice medical-choice"><input type="radio" name="resultadoMedico" value="CONTRAINDICACAO"><span>O empregado possui contraindicações definitivas para o uso da máscara.</span></label>
+            </div>
+          </div>
+          <div class="form-grid cols-4 top-gap">
+            <label class="field"><span>Data do próximo teste</span><input type="date" name="dataProximoTeste"></label>
+            <label class="field"><span>Data próxima espirometria</span><input type="date" name="dataProximaEspirometria"></label>
+            <label class="field"><span>Cidade</span><input name="cidade" value="Timóteo" maxlength="80"></label>
+            <label class="field"><span>Data da avaliação</span><input type="date" name="dataAvaliacao"></label>
+          </div>
+          <div class="form-grid cols-2 top-gap">
+            <label class="field"><span>Nome do médico</span><input name="medicoNome" maxlength="120"></label>
+            <div class="signature-placeholder"><span>Ass./Carimbo — Médico</span><small>Campo para assinatura e carimbo no documento impresso.</small></div>
+          </div>
+        </section>
+
+        <div class="form-actions">
+          <div class="required-hint"><em>*</em> Campos obrigatórios para gerar o documento.</div>
+          <button type="submit" class="button button-primary" id="btnSave"><span class="button-icon">↗</span> Gerar PDF e salvar registro</button>
+        </div>
+      </form>
+
+      <section class="history-card">
+        <div class="history-heading"><div><div class="eyebrow">ARQUIVAMENTO</div><h3>Registros recentes</h3></div><button type="button" class="button button-quiet" id="btnRefresh">Atualizar</button></div>
+        <div id="historyArea"><div class="empty-state">Carregando registros...</div></div>
+      </section>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <?!= include('Scripts'); ?>
+</body>
+</html>

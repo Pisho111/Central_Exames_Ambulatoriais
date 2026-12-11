@@ -1,0 +1,114 @@
+<script>
+(function(){
+  const form = document.getElementById('pdForm');
+  const btnSave = document.getElementById('btnSave');
+  const toast = document.getElementById('toast');
+  const historyArea = document.getElementById('historyArea');
+  let toastTimer;
+
+  function showToast(message, isError){
+    toast.textContent = message;
+    toast.className = 'toast show' + (isError ? ' error' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>toast.className='toast', 4500);
+  }
+
+  function escapeHtml(value){
+    return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+
+  function setLoading(loading){
+    btnSave.disabled = loading;
+    btnSave.innerHTML = loading ? '<span class="loading-spinner"></span> Gerando PDF...' : '<span class="button-icon">↗</span> Gerar PDF e salvar registro';
+  }
+
+  function loadInitialData(){
+    google.script.run
+      .withSuccessHandler(data=>{
+        if(data && data.today){
+          const dateInput = document.getElementById('dataEnsaio');
+          if(!dateInput.value) dateInput.value = data.today;
+          const evalDate = form.elements.dataAvaliacao;
+          if(evalDate && !evalDate.value) evalDate.value = data.today;
+        }
+        renderHistory((data && data.recentRecords) || []);
+      })
+      .withFailureHandler(err=>{
+        historyArea.innerHTML = '<div class="empty-state">Não foi possível carregar os registros. ' + escapeHtml(err.message || err) + '</div>';
+      })
+      .getAppData();
+  }
+
+  function renderHistory(records){
+    if(!records.length){
+      historyArea.innerHTML = '<div class="empty-state">Nenhum registro encontrado. Os PDFs gerados aparecerão aqui.</div>';
+      return;
+    }
+    const rows = records.map(r=>'<tr>'+
+      '<td>'+escapeHtml(r.date)+'</td>'+
+      '<td><strong>'+escapeHtml(r.name)+'</strong></td>'+
+      '<td>'+escapeHtml(r.r3)+'</td>'+
+      '<td>'+(r.pdfUrl ? '<a href="'+escapeHtml(r.pdfUrl)+'" target="_blank" rel="noopener">Abrir PDF ↗</a>' : '—')+'</td>'+
+      '</tr>').join('');
+    historyArea.innerHTML = '<div class="table-wrap"><table class="history-table"><thead><tr><th>Data do ensaio</th><th>Empregado</th><th>R/3</th><th>Documento</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }
+
+  function refreshHistory(){
+    historyArea.innerHTML = '<div class="empty-state">Atualizando...</div>';
+    google.script.run.withSuccessHandler(renderHistory).withFailureHandler(err=>{
+      historyArea.innerHTML = '<div class="empty-state">Falha ao atualizar: '+escapeHtml(err.message || err)+'</div>';
+    }).listRecentRecords();
+  }
+
+  document.getElementById('nome').addEventListener('input', function(){
+    const signature = document.getElementById('assinaturaEmpregado');
+    if(!signature.dataset.touched || !signature.value || signature.value === signature.dataset.lastName){
+      signature.value = this.value;
+      signature.dataset.lastName = this.value;
+    }
+  });
+  document.getElementById('assinaturaEmpregado').addEventListener('input', function(){this.dataset.touched='1';});
+
+  document.getElementById('btnReset').addEventListener('click', function(){
+    if(!confirm('Limpar todos os campos deste formulário?')) return;
+    form.reset();
+    document.getElementById('assinaturaEmpregado').dataset.touched='';
+    const dataInput = document.getElementById('dataEnsaio');
+    google.script.run.withSuccessHandler(data=>{if(data && data.today){dataInput.value=data.today;form.elements.dataAvaliacao.value=data.today;}}).getAppData();
+    window.scrollTo({top:0,behavior:'smooth'});
+  });
+
+  document.getElementById('btnRefresh').addEventListener('click', refreshHistory);
+
+  form.addEventListener('submit', function(event){
+    event.preventDefault();
+    if(!form.reportValidity()) return;
+
+    const payload = {};
+    new FormData(form).forEach((value,key)=>payload[key]=value);
+    if(!payload.assinaturaEmpregado) payload.assinaturaEmpregado = payload.nome;
+
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(result=>{
+        setLoading(false);
+        showToast(result.message || 'PDF gerado com sucesso.');
+        if(result.pdfUrl){
+          const link = document.createElement('a');
+          link.href = result.pdfUrl;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.click();
+        }
+        refreshHistory();
+      })
+      .withFailureHandler(error=>{
+        setLoading(false);
+        showToast(error.message || 'Erro ao salvar o ensaio.', true);
+      })
+      .savePd4503(payload);
+  });
+
+  loadInitialData();
+})();
+</script>
