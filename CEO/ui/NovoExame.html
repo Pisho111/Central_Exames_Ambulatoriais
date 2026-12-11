@@ -1,0 +1,22 @@
+<section class="view oculto" id="view-novo">
+  <p class="desc" style="color:var(--text-2);margin:0 0 18px">Escolha o tipo de exame. Cada exame gera o próprio documento em PDF, salvo no Drive.</p>
+  <div class="grade g-3" id="novoTipos"></div>
+</section>
+
+<script>
+(function () {
+  Telas.novo = {
+    iniciar: function () {
+      var alvo = $('#novoTipos');
+      Estado.modulos.forEach(function (m) {
+        alvo.appendChild(el('button', { class: 'card tipo-card', type: 'button', onclick: function () { abrirFormulario(m.id); } }, [
+          el('div', { class: 'icone-tipo', style: { background: COR_MODULO[m.id] } }, [icone(ICONE_MODULO[m.id], 26)]),
+          el('h3', { text: m.nome }),
+          el('p', { text: m.descricao }),
+          el('span', { class: 'ir' }, ['Iniciar', icone('arrow', 16)])
+        ]));
+      });
+    }
+  };
+})();
+</script>

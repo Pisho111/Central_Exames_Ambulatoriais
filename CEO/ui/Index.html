@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <title><?= app.nome ?></title>
+  <?!= include('ui/Style') ?>
+  <?!= include('ui/App.js') ?>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Navegação principal">
+      <div class="marca">
+        <div class="marca-simbolo" aria-hidden="true">CEO</div>
+        <div class="marca-texto"><b>CEO</b><span>Centro de Exames Ocupacionais</span></div>
+      </div>
+      <nav class="nav" id="nav">
+        <button data-rota="inicio" title="Início"><i data-icone="home"></i><span>Início</span></button>
+        <button data-rota="novo" title="Novo exame"><i data-icone="plus"></i><span>Novo exame</span></button>
+        <button data-rota="historico" title="Histórico"><i data-icone="history"></i><span>Histórico</span></button>
+        <button data-rota="cadastros" title="Cadastros"><i data-icone="users"></i><span>Cadastros</span></button>
+      </nav>
+      <div class="sidebar-rodape">
+        <div class="nav"><button class="recolher" id="btnRecolher" title="Recolher menu"><i data-icone="chevrons"></i><span>Recolher</span></button></div>
+        <div class="versao">Versão <?= app.versao ?></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="btn btn-fantasma btn-icone menu-movel" id="btnMenu" aria-label="Abrir menu"><i data-icone="menu"></i></button>
+        <div>
+          <h1 id="tituloPagina">Início</h1>
+          <div class="sub" id="subtituloPagina"></div>
+        </div>
+        <div class="espaco"></div>
+        <span class="pilula" id="dataHoje"></span>
+      </header>
+
+      <div class="conteudo">
+        <div id="alertaConfig" class="alerta-config oculto"></div>
+        <?!= include('ui/Dashboard') ?>
+        <?!= include('ui/NovoExame') ?>
+        <?!= include('ui/Historico') ?>
+        <?!= include('ui/Cadastros') ?>
+        <section class="view oculto" id="view-formulario" data-titulo="Novo exame"></section>
+      </div>
+    </main>
+  </div>
+
+  <div class="avisos" id="avisos" aria-live="polite"></div>
+  <div class="tooltip" id="tooltip" role="tooltip"></div>
+
+  <?!= include('ui/form_Toxicologico') ?>
+  <?!= include('ui/form_Etilometro') ?>
+  <?!= include('ui/form_PD4503') ?>
+</body>
+</html>

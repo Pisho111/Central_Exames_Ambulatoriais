@@ -1,0 +1,225 @@
+<section class="view oculto" id="view-inicio">
+  <div class="linha-flex" style="justify-content:space-between;margin-bottom:18px">
+    <div class="periodo" id="dashPeriodo" role="group" aria-label="Período">
+      <button data-p="mes" class="ativo">Este mês</button>
+      <button data-p="3m">Últimos 3 meses</button>
+      <button data-p="12m">Últimos 12 meses</button>
+      <button data-p="ano">Este ano</button>
+      <button data-p="tudo">Tudo</button>
+    </div>
+    <div class="linha-flex">
+      <label class="ajuda oculto" id="dashTestesWrap"><input type="checkbox" id="dashTestes"> Incluir registros de teste</label>
+      <button class="btn btn-sm" id="dashAtualizar"><i data-icone="refresh" data-tam="15"></i> Atualizar</button>
+    </div>
+  </div>
+
+  <div class="grade g-4" id="dashKpis"></div>
+
+  <div class="grade g-3" style="margin-top:18px">
+    <div class="card card-pad">
+      <h2>Exames por tipo</h2>
+      <p class="desc" id="dashPeriodoTexto">No período selecionado</p>
+      <div id="dashTipos"></div>
+    </div>
+    <div class="card card-pad" style="grid-column: span 2">
+      <h2>Evolução mensal</h2>
+      <p class="desc">Exames por mês, empilhados por tipo</p>
+      <div class="legenda" id="dashLegenda"></div>
+      <div id="dashMensal"></div>
+    </div>
+  </div>
+
+  <div class="grade g-2" style="margin-top:18px">
+    <div class="card card-pad">
+      <h2>Resultados por tipo</h2>
+      <p class="desc">Distribuição dos resultados no período</p>
+      <div id="dashResultados"></div>
+    </div>
+    <div class="card card-pad">
+      <h2>Volume por examinador</h2>
+      <p class="desc">Exames registrados por técnico no período</p>
+      <div id="dashExaminadores"></div>
+    </div>
+  </div>
+
+  <div class="grade g-3" style="margin-top:18px">
+    <div class="card card-pad" style="grid-column: span 2">
+      <div class="linha-flex" style="justify-content:space-between"><h2>Exames recentes</h2><button class="btn btn-sm btn-fantasma" id="dashVerTodos">Ver histórico <i data-icone="arrow" data-tam="14"></i></button></div>
+      <div id="dashRecentes" style="margin-top:6px"></div>
+    </div>
+    <div class="card card-pad">
+      <h2>Atalhos</h2>
+      <p class="desc">Iniciar um novo exame</p>
+      <div id="dashAtalhos" class="grade" style="gap:10px"></div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  var periodo = 'mes', cache = null, carregado = false;
+
+  function intervalo(p) {
+    var h = Estado.hoje.split('/'), d = +h[0], m = +h[1], a = +h[2];
+    function fmt(dd, mm, aa) { return ('0' + dd).slice(-2) + '/' + ('0' + mm).slice(-2) + '/' + aa; }
+    function ultimoDia(mm, aa) { return new Date(aa, mm, 0).getDate(); }
+    function voltar(meses) { var mm = m - meses, aa = a; while (mm < 1) { mm += 12; aa--; } return [mm, aa]; }
+    if (p === 'mes') return { dataInicio: fmt(1, m, a), dataFim: fmt(ultimoDia(m, a), m, a), texto: 'Neste mês' };
+    if (p === '3m') { var t = voltar(2); return { dataInicio: fmt(1, t[0], t[1]), dataFim: fmt(ultimoDia(m, a), m, a), texto: 'Nos últimos 3 meses' }; }
+    if (p === '12m') { var u = voltar(11); return { dataInicio: fmt(1, u[0], u[1]), dataFim: fmt(ultimoDia(m, a), m, a), texto: 'Nos últimos 12 meses' }; }
+    if (p === 'ano') return { dataInicio: fmt(1, 1, a), dataFim: fmt(31, 12, a), texto: 'Neste ano' };
+    return { dataInicio: '', dataFim: '', texto: 'Em todo o período' };
+  }
+
+  function kpi(rotulo, valor, nota, iconeNome) {
+    return el('div', { class: 'card kpi' }, [
+      el('div', { class: 'rotulo-kpi' }, [icone(iconeNome, 16), rotulo]),
+      el('div', { class: 'valor', text: String(valor) }),
+      el('div', { class: 'nota', text: nota })
+    ]);
+  }
+
+  var tip = null;
+  function mostrarDica(ev, texto) {
+    tip = tip || $('#tooltip');
+    tip.textContent = texto;
+    tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - 250) + 'px';
+    tip.style.top = (ev.clientY + 14) + 'px';
+    tip.classList.add('vis');
+  }
+  function esconderDica() { if (tip) tip.classList.remove('vis'); }
+
+  /** Barras horizontais (magnitude), rótulo e valor sempre visíveis. */
+  function barras(alvo, itens, corFn) {
+    limpar(alvo);
+    var max = Math.max.apply(null, itens.map(function (i) { return i.total; }).concat([1]));
+    if (!itens.length || itens.every(function (i) { return !i.total; })) { alvo.appendChild(el('div', { class: 'vazio', text: 'Sem exames no período.' })); return; }
+    itens.forEach(function (i) {
+      var p = el('div', { class: 'preench', style: { width: (i.total / max * 100) + '%', background: corFn(i) } });
+      var linha = el('div', { class: 'barra-h' }, [el('div', { class: 'rot', text: i.nome, title: i.nome }), el('div', { class: 'trilho' }, [p]), el('div', { class: 'num', text: String(i.total) })]);
+      linha.addEventListener('mousemove', function (ev) { mostrarDica(ev, i.nome + ': ' + i.total + (i.total === 1 ? ' exame' : ' exames')); });
+      linha.addEventListener('mouseleave', esconderDica);
+      alvo.appendChild(linha);
+    });
+  }
+
+  /** Colunas empilhadas por mês (SVG), com dica por segmento. */
+  function mensal(alvo, serie, tipos) {
+    limpar(alvo);
+    var leg = limpar($('#dashLegenda'));
+    tipos.forEach(function (t) { leg.appendChild(el('span', {}, [el('i', { style: { background: COR_MODULO[t.id] } }), t.nome])); });
+    if (!serie.length || serie.every(function (m) { return tipos.every(function (t) { return !m.porTipo[t.id]; }); })) {
+      alvo.appendChild(el('div', { class: 'vazio', text: 'Sem exames no período.' })); return;
+    }
+    var L = 640, A = 220, mE = 34, mB = 26, mT = 8, larg = L - mE - 8, alt = A - mB - mT;
+    var totais = serie.map(function (m) { return tipos.reduce(function (s, t) { return s + (m.porTipo[t.id] || 0); }, 0); });
+    var max = Math.max.apply(null, totais.concat([1]));
+    var passo = Math.max(1, Math.ceil(max / 4)); var topo = passo * Math.ceil(max / passo);
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + L + ' ' + A); svg.setAttribute('class', 'grafico'); svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Evolução mensal dos exames por tipo');
+    function n(tag, at, txt) { var e = document.createElementNS(ns, tag); Object.keys(at).forEach(function (k) { e.setAttribute(k, at[k]); }); if (txt !== undefined) e.textContent = txt; svg.appendChild(e); return e; }
+    for (var g = 0; g <= topo; g += passo) {
+      var y = mT + alt - g / topo * alt;
+      n('line', { x1: mE, x2: L - 8, y1: y, y2: y, stroke: '#E7DFD4', 'stroke-width': 1 });
+      n('text', { x: mE - 8, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#9A8F85' }, String(g));
+    }
+    var bw = larg / serie.length, w = Math.max(6, Math.min(34, bw * 0.6));
+    var rotPasso = Math.ceil(serie.length / 12);
+    serie.forEach(function (m, i) {
+      var x = mE + i * bw + (bw - w) / 2, base = mT + alt;
+      tipos.forEach(function (t) {
+        var v = m.porTipo[t.id] || 0; if (!v) return;
+        var h = v / topo * alt;
+        var r = n('rect', { x: x, y: base - h + 1, width: w, height: Math.max(h - 2, 1), rx: 3, fill: COR_MODULO[t.id].replace('var(', '').replace(')', '') });
+        r.style.fill = COR_MODULO[t.id];
+        r.addEventListener('mousemove', function (ev) { mostrarDica(ev, m.rotulo + ' · ' + t.nome + ': ' + v); });
+        r.addEventListener('mouseleave', esconderDica);
+        base -= h;
+      });
+      if (i % rotPasso === 0) n('text', { x: x + w / 2, y: A - 8, 'text-anchor': 'middle', 'font-size': 11, fill: '#6B6159' }, m.rotulo);
+    });
+    alvo.appendChild(svg);
+  }
+
+  function resultados(alvo, lista) {
+    limpar(alvo);
+    var algum = false;
+    lista.forEach(function (t) {
+      var total = t.valores.reduce(function (s, v) { return s + v.total; }, 0);
+      if (!total) return;
+      algum = true;
+      alvo.appendChild(el('div', { class: 'linha-flex', style: { marginTop: '10px' } }, [el('span', { class: 'pilula' }, [el('span', { class: 'ponto cor-' + t.tipo }), t.nome]), el('span', { class: 'ajuda', text: total + ' no período' })]));
+      barras(alvo.appendChild(el('div')), t.valores.map(function (v) { return { nome: v.rotulo, total: v.total }; }), function () { return COR_MODULO[t.tipo]; });
+    });
+    if (!algum) alvo.appendChild(el('div', { class: 'vazio', text: 'Sem exames no período.' }));
+  }
+
+  function recentes(alvo, lista) {
+    limpar(alvo);
+    if (!lista.length) { alvo.appendChild(el('div', { class: 'vazio', text: 'Nenhum exame registrado ainda.' })); return; }
+    lista.forEach(function (r) {
+      alvo.appendChild(el('div', { class: 'recente' }, [
+        el('div', { class: 'icone-tipo', style: { width: '34px', height: '34px', borderRadius: '10px', display: 'grid', placeItems: 'center', color: '#fff', background: COR_MODULO[r.tipo] } }, [icone(ICONE_MODULO[r.tipo], 16)]),
+        el('div', { class: 'info' }, [el('b', { text: r.nome }), el('span', { text: r.tipoNome + ' · ' + r.data + ' ' + r.hora + ' · ' + r.tecnicoNome })]),
+        pilulaResultado(r.resultado),
+        r.temPdf ? el('a', { class: 'btn btn-sm btn-fantasma', href: r.pdfUrl, target: '_blank', rel: 'noopener', title: 'Abrir PDF' }, [icone('file', 15)]) : el('span', { class: 'pilula aviso', text: 'PDF pendente' })
+      ]));
+    });
+  }
+
+  function desenhar(d) {
+    var i = intervalo(periodo);
+    $('#dashPeriodoTexto').textContent = i.texto;
+    var k = limpar($('#dashKpis'));
+    k.appendChild(kpi('Total registrado', d.totalGeral, 'Todos os exames', 'file'));
+    k.appendChild(kpi('No período', d.totalPeriodo, i.texto, 'calendar'));
+    k.appendChild(kpi('Este mês', d.mesAtual, 'Pela data do exame', 'history'));
+    k.appendChild(kpi('PDFs pendentes', d.pendentesPdf, d.pendentesPdf ? 'Gere novamente pelo histórico' : 'Nenhuma pendência', 'alert'));
+    barras($('#dashTipos'), d.tipos, function (t) { return COR_MODULO[t.id]; });
+    mensal($('#dashMensal'), d.mensal, d.tipos);
+    resultados($('#dashResultados'), d.resultados);
+    barras($('#dashExaminadores'), d.examinadores, function () { return 'var(--brand-2)'; });
+    recentes($('#dashRecentes'), d.recentes);
+  }
+
+  function carregar() {
+    var i = intervalo(periodo);
+    $('#dashKpis').childElementCount || [1, 2, 3, 4].forEach(function () { $('#dashKpis').appendChild(el('div', { class: 'card kpi' }, [el('div', { class: 'esqueleto', style: { width: '60%' } }), el('div', { class: 'esqueleto', style: { height: '30px', width: '40%' } })])); });
+    api('api_dashboard', { dataInicio: i.dataInicio, dataFim: i.dataFim, incluirTestes: $('#dashTestes').checked })
+      .then(function (d) { cache = d; carregado = true; desenhar(d); })
+      .catch(erroApi);
+  }
+
+  window.pilulaResultado = function (res) {
+    if (!res) return el('span', { class: 'pilula', text: '—' });
+    var ok = /^(apto|satisfat)/i.test(res), ruim = /^(inapto|deficiente)/i.test(res);
+    return el('span', { class: 'pilula ' + (ok ? 'ok' : ruim ? 'alerta' : '') }, [icone(ok ? 'check' : ruim ? 'alert' : 'file', 12), res]);
+  };
+
+  Telas.inicio = {
+    iniciar: function () {
+      $$('#dashPeriodo button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          $$('#dashPeriodo button').forEach(function (x) { x.classList.remove('ativo'); });
+          b.classList.add('ativo'); periodo = b.dataset.p; carregar();
+        });
+      });
+      $('#dashAtualizar').addEventListener('click', carregar);
+      $('#dashTestes').addEventListener('change', carregar);
+      if (Estado.admin) $('#dashTestesWrap').classList.remove('oculto');
+      $('#dashVerTodos').addEventListener('click', function () { navegar('historico'); });
+      var at = $('#dashAtalhos');
+      Estado.modulos.forEach(function (m) {
+        at.appendChild(el('button', { class: 'atalho', type: 'button', onclick: function () { abrirFormulario(m.id); } }, [
+          el('span', { style: { width: '34px', height: '34px', borderRadius: '10px', display: 'grid', placeItems: 'center', color: '#fff', background: COR_MODULO[m.id] } }, [icone(ICONE_MODULO[m.id], 16)]),
+          el('span', {}, [el('b', { text: m.nomeCurto, style: { display: 'block' } }), el('span', { class: 'ajuda', text: 'Novo registro' })])
+        ]));
+      });
+    },
+    abrir: function () { if (!carregado) carregar(); else if (cache) desenhar(cache); },
+    invalidar: function () { carregado = false; }
+  };
+})();
+</script>

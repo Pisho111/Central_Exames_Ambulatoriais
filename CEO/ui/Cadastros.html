@@ -1,0 +1,181 @@
+<section class="view oculto" id="view-cadastros">
+  <div class="abas" role="tablist">
+    <button class="ativo" data-aba="tecnicos" role="tab">Técnicos de enfermagem</button>
+    <button data-aba="empregados" role="tab">Empregados</button>
+    <button data-aba="empresas" role="tab">Empresas</button>
+  </div>
+
+  <!-- Técnicos -->
+  <div class="card card-pad" data-painel="tecnicos">
+    <div class="linha-flex" style="justify-content:space-between;margin-bottom:12px">
+      <div><h2>Técnicos de enfermagem</h2><p class="desc" style="margin:0">Aparecem no formulário os técnicos ativos. O COREN é preenchido automaticamente no exame.</p></div>
+      <button class="btn btn-primario oculto" id="tecNovo" type="button"><i data-icone="plus" data-tam="16"></i> Novo técnico</button>
+    </div>
+    <div class="tabela-wrap"><table class="tabela responsiva"><thead><tr><th>ID</th><th>Nome</th><th>Registro COREN</th><th>Situação</th><th></th></tr></thead><tbody id="tecCorpo"></tbody></table></div>
+    <p class="ajuda" id="tecAviso"></p>
+  </div>
+
+  <!-- Empregados -->
+  <div class="card card-pad oculto" data-painel="empregados">
+    <div class="linha-flex" style="justify-content:space-between;margin-bottom:12px">
+      <div><h2>Empregados</h2><p class="desc" style="margin:0">Cadastro reaproveitado em todos os exames. Alterações não mudam exames já registrados.</p></div>
+      <button class="btn btn-primario" id="empNovo" type="button"><i data-icone="plus" data-tam="16"></i> Novo empregado</button>
+    </div>
+    <div class="busca-wrap" style="margin-bottom:12px"><i data-icone="search" data-tam="16"></i><input id="empTermo" class="entrada" type="search" placeholder="Pesquisar por nome, Registro AC, R3 ou empresa" autocomplete="off"></div>
+    <div class="tabela-wrap"><table class="tabela responsiva"><thead><tr><th>Nome</th><th>Registro AC</th><th>R3</th><th>Empresa</th><th>Contato</th><th></th></tr></thead><tbody id="empCorpo"></tbody></table></div>
+    <div class="paginacao"><span id="empResumo"></span><div class="linha-flex"><button class="btn btn-sm" id="empAnt" type="button">Anterior</button><span id="empPag"></span><button class="btn btn-sm" id="empProx" type="button">Próxima</button></div></div>
+  </div>
+
+  <!-- Empresas -->
+  <div class="card card-pad oculto" data-painel="empresas">
+    <h2>Empresas</h2>
+    <p class="desc">Lista formada pelos nomes usados nos cadastros de empregados e nos exames. Para incluir uma empresa nova, informe o nome ao cadastrar o empregado.</p>
+    <div class="busca-wrap" style="margin-bottom:12px"><i data-icone="search" data-tam="16"></i><input id="empresaTermo" class="entrada" type="search" placeholder="Pesquisar empresa" autocomplete="off"></div>
+    <div class="tabela-wrap"><table class="tabela responsiva"><thead><tr><th>Empresa</th><th>Empregados</th><th>Exames</th></tr></thead><tbody id="empresaCorpo"></tbody></table></div>
+  </div>
+</section>
+
+<script>
+(function () {
+  var empPagina = 1, empPaginas = 1, empTimer = null;
+
+  function vazioLinha(corpo, cols, texto) { corpo.appendChild(el('tr', {}, [el('td', { colspan: cols }, [el('div', { class: 'vazio', text: texto })])])); }
+  function carregandoLinha(corpo, cols) { limpar(corpo); corpo.appendChild(el('tr', {}, [el('td', { colspan: cols }, [el('div', { class: 'vazio' }, [el('span', { class: 'carregando' }), ' Carregando...'])])])); }
+
+  /* ----- Técnicos ----- */
+  function carregarTecnicos() {
+    var corpo = $('#tecCorpo');
+    carregandoLinha(corpo, 5);
+    api('api_listarTecnicos', Estado.admin).then(function (lista) {
+      limpar(corpo);
+      if (!lista.length) vazioLinha(corpo, 5, 'Nenhum técnico cadastrado.');
+      lista.forEach(function (t) {
+        corpo.appendChild(el('tr', {}, [
+          el('td', { 'data-rotulo': 'ID', text: t.id }),
+          el('td', { 'data-rotulo': 'Nome' }, [el('b', { text: t.nome })]),
+          el('td', { 'data-rotulo': 'COREN', text: t.coren }),
+          el('td', { 'data-rotulo': 'Situação' }, [el('span', { class: 'pilula ' + (t.ativo !== false ? 'ok' : ''), text: t.ativo !== false ? 'Ativo' : 'Inativo' })]),
+          el('td', { class: 'acoes' }, Estado.admin ? [el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', onclick: function () { editarTecnico(t); } }, [icone('edit', 15), 'Editar'])] : [])
+        ]));
+      });
+    }).catch(erroApi);
+  }
+
+  function editarTecnico(t) {
+    t = t || {};
+    var nome = el('input', { type: 'text', maxlength: 120, value: t.nome || '' });
+    var coren = el('input', { type: 'text', maxlength: 30, value: t.coren || '' });
+    var ativo = el('input', { type: 'checkbox' }); ativo.checked = t.ativo !== false;
+    var corpo = el('div', { class: 'linha-campos' }, [
+      campoBloco({ campo: 'nome', rotulo: 'Nome', obrig: true }, nome),
+      campoBloco({ campo: 'coren', rotulo: 'Registro COREN', obrig: true, ajuda: 'Como deve aparecer no documento (ex.: número ou "COREN-MG nº ...").' }, coren),
+      el('label', { class: 'c-12 linha-flex' }, [ativo, 'Ativo (aparece na seleção de examinador)'])
+    ]);
+    var m = modal(t.id ? 'Editar técnico' : 'Novo técnico', corpo, [
+      { texto: 'Cancelar' },
+      { texto: 'Salvar', classe: 'btn-primario', manter: true, acao: function (fechar) {
+        api('api_salvarTecnico', { id: t.id || '', nome: nome.value, coren: coren.value, ativo: ativo.checked }).then(function () {
+          fechar(); avisar('Técnico salvo.', 'ok'); carregarTecnicos(); recarregarTecnicos().then(atualizarSelecoesTecnico);
+        }).catch(function (e) { if (e.erros) marcarErros(corpo, e.erros); else erroApi(e); });
+      } }
+    ]);
+  }
+
+  function atualizarSelecoesTecnico() {
+    var s = $('#hTecnico'); var v = s.value;
+    while (s.options.length > 1) s.remove(1);
+    Estado.tecnicos.forEach(function (t) { s.appendChild(el('option', { value: t.id, text: t.nome })); });
+    s.value = v;
+  }
+
+  /* ----- Empregados ----- */
+  function carregarEmpregados() {
+    var corpo = $('#empCorpo');
+    carregandoLinha(corpo, 6);
+    api('api_listarEmpregados', $('#empTermo').value.trim(), empPagina, 20).then(function (r) {
+      empPagina = r.pagina; empPaginas = r.paginas;
+      limpar(corpo);
+      if (!r.itens.length) vazioLinha(corpo, 6, 'Nenhum empregado encontrado.');
+      r.itens.forEach(function (p) {
+        corpo.appendChild(el('tr', {}, [
+          el('td', { 'data-rotulo': 'Nome' }, [el('div', { class: 'nome-cel' }, [el('b', { text: p.nome }), el('span', { text: p.id + ' · DN ' + p.dataNascimento })])]),
+          el('td', { 'data-rotulo': 'Registro AC', text: p.registroAC }),
+          el('td', { 'data-rotulo': 'R3', text: p.r3 }),
+          el('td', { 'data-rotulo': 'Empresa', text: p.empresa }),
+          el('td', { 'data-rotulo': 'Contato', text: p.contato || '—' }),
+          el('td', { class: 'acoes' }, [el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', onclick: function () { editarEmpregado(p); } }, [icone('edit', 15), 'Editar'])])
+        ]));
+      });
+      $('#empResumo').textContent = r.total + (r.total === 1 ? ' empregado' : ' empregados');
+      $('#empPag').textContent = 'Página ' + r.pagina + ' de ' + r.paginas;
+      $('#empAnt').disabled = r.pagina <= 1; $('#empProx').disabled = r.pagina >= r.paginas;
+    }).catch(erroApi);
+  }
+
+  function editarEmpregado(p) {
+    p = p || {};
+    var c = {};
+    function inp(k, max) { c[k] = el('input', { type: 'text', maxlength: max, value: p[k] || '', list: k === 'empresa' ? 'listaEmpresas' : null }); return c[k]; }
+    var dn = inp('dataNascimento', 10); mascaraData(dn);
+    var corpo = el('div', { class: 'linha-campos' }, [
+      campoBloco({ campo: 'nome', rotulo: 'Nome completo', obrig: true }, inp('nome', 120)),
+      campoBloco({ campo: 'registroAC', rotulo: 'Registro AC', obrig: true, col: 'c-6' }, inp('registroAC', 20)),
+      campoBloco({ campo: 'r3', rotulo: 'R3', obrig: true, col: 'c-6' }, inp('r3', 20)),
+      campoBloco({ campo: 'dataNascimento', rotulo: 'Data de nascimento', obrig: true, col: 'c-6' }, dn),
+      campoBloco({ campo: 'contato', rotulo: 'Contato', col: 'c-6' }, inp('contato', 40)),
+      campoBloco({ campo: 'empresa', rotulo: 'Empresa', obrig: true, ajuda: 'Escolha da lista ou digite um novo nome.' }, inp('empresa', 80))
+    ]);
+    modal(p.id ? 'Editar empregado' : 'Novo empregado', corpo, [
+      { texto: 'Cancelar' },
+      { texto: 'Salvar', classe: 'btn-primario', manter: true, acao: function (fechar) {
+        var dados = { id: p.id || '' };
+        Object.keys(c).forEach(function (k) { dados[k] = c[k].value; });
+        api('api_salvarEmpregado', dados).then(function () {
+          fechar(); avisar('Empregado salvo.', 'ok'); carregarEmpregados(); carregarEmpresas();
+        }).catch(function (e) { if (e.erros) marcarErros(corpo, e.erros); else erroApi(e); });
+      } }
+    ]);
+  }
+
+  /* ----- Empresas ----- */
+  function carregarListaEmpresas() {
+    var corpo = $('#empresaCorpo');
+    carregandoLinha(corpo, 3);
+    api('api_listarEmpresas', $('#empresaTermo').value.trim()).then(function (lista) {
+      limpar(corpo);
+      if (!lista.length) vazioLinha(corpo, 3, 'Nenhuma empresa encontrada.');
+      lista.forEach(function (e) {
+        corpo.appendChild(el('tr', {}, [
+          el('td', { 'data-rotulo': 'Empresa' }, [el('span', { class: 'linha-flex' }, [icone('building', 15), el('b', { text: e.nome })])]),
+          el('td', { 'data-rotulo': 'Empregados', text: String(e.empregados) }),
+          el('td', { 'data-rotulo': 'Exames', text: String(e.exames) })
+        ]));
+      });
+    }).catch(erroApi);
+  }
+
+  var carregadores = { tecnicos: carregarTecnicos, empregados: carregarEmpregados, empresas: carregarListaEmpresas };
+  var abaAtual = 'tecnicos';
+  function mostrarAba(nome) {
+    abaAtual = nome;
+    $$('#view-cadastros .abas button').forEach(function (b) { b.classList.toggle('ativo', b.dataset.aba === nome); });
+    $$('#view-cadastros [data-painel]').forEach(function (p) { p.classList.toggle('oculto', p.dataset.painel !== nome); });
+    carregadores[nome]();
+  }
+
+  Telas.cadastros = {
+    iniciar: function () {
+      $$('#view-cadastros .abas button').forEach(function (b) { b.addEventListener('click', function () { mostrarAba(b.dataset.aba); }); });
+      if (Estado.admin) $('#tecNovo').classList.remove('oculto');
+      else $('#tecAviso').textContent = 'Somente o responsável pode incluir ou alterar técnicos.';
+      $('#tecNovo').addEventListener('click', function () { editarTecnico(null); });
+      $('#empNovo').addEventListener('click', function () { editarEmpregado(null); });
+      $('#empTermo').addEventListener('input', function () { clearTimeout(empTimer); empTimer = setTimeout(function () { empPagina = 1; carregarEmpregados(); }, 300); });
+      $('#empAnt').addEventListener('click', function () { if (empPagina > 1) { empPagina--; carregarEmpregados(); } });
+      $('#empProx').addEventListener('click', function () { if (empPagina < empPaginas) { empPagina++; carregarEmpregados(); } });
+      $('#empresaTermo').addEventListener('input', function () { clearTimeout(empTimer); empTimer = setTimeout(carregarListaEmpresas, 300); });
+    },
+    abrir: function () { mostrarAba(abaAtual); }
+  };
+})();
+</script>

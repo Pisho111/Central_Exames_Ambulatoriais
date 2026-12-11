@@ -1,0 +1,107 @@
+<section class="view oculto" id="view-historico">
+  <div class="card card-pad" style="margin-bottom:18px">
+    <div class="filtros">
+      <div class="campo largo">
+        <label for="hTermo">Empregado</label>
+        <div class="busca-wrap"><i data-icone="search" data-tam="16"></i><input id="hTermo" type="search" placeholder="Nome, Registro AC, R3 ou ID do exame" autocomplete="off"></div>
+      </div>
+      <div class="campo"><label for="hTipo">Tipo</label><select id="hTipo"><option value="">Todos</option></select></div>
+      <div class="campo"><label for="hTecnico">Examinador</label><select id="hTecnico"><option value="">Todos</option></select></div>
+      <div class="campo"><label for="hInicio">De</label><input id="hInicio" type="text"></div>
+      <div class="campo"><label for="hFim">Até</label><input id="hFim" type="text"></div>
+      <div class="linha-flex">
+        <button class="btn" id="hLimpar" type="button">Limpar</button>
+        <button class="btn btn-primario" id="hBuscar" type="button"><i data-icone="search" data-tam="15"></i> Filtrar</button>
+      </div>
+    </div>
+    <label class="ajuda oculto" id="hTestesWrap" style="display:block;margin-top:10px"><input type="checkbox" id="hTestes"> Incluir registros de teste</label>
+  </div>
+
+  <div class="card card-pad">
+    <div class="tabela-wrap">
+      <table class="tabela responsiva">
+        <thead><tr><th>Data</th><th>Tipo</th><th>Empregado</th><th>Empresa</th><th>Examinador</th><th>Resultado</th><th style="text-align:right">Documento</th></tr></thead>
+        <tbody id="hCorpo"></tbody>
+      </table>
+    </div>
+    <div class="paginacao">
+      <span id="hResumo"></span>
+      <div class="linha-flex">
+        <button class="btn btn-sm" id="hAnterior" type="button">Anterior</button>
+        <span id="hPagina"></span>
+        <button class="btn btn-sm" id="hProxima" type="button">Próxima</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  var pagina = 1, paginas = 1, carregando = false;
+
+  function filtros() {
+    return {
+      termo: $('#hTermo').value.trim(), tipo: $('#hTipo').value, tecnicoId: $('#hTecnico').value,
+      dataInicio: $('#hInicio').value.trim(), dataFim: $('#hFim').value.trim(), incluirTestes: $('#hTestes').checked
+    };
+  }
+
+  function linha(r) {
+    var acoes = el('td', { class: 'acoes', 'data-rotulo': 'Documento' });
+    if (r.temPdf) {
+      acoes.appendChild(el('a', { class: 'btn btn-sm btn-fantasma', href: r.pdfUrl, target: '_blank', rel: 'noopener', title: 'Abrir PDF' }, [icone('file', 15), 'Abrir']));
+      acoes.appendChild(el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', title: 'Imprimir', onclick: function (ev) { imprimirExame(r.id, ev.currentTarget); } }, [icone('printer', 15), 'Imprimir']));
+    } else {
+      acoes.appendChild(el('button', { class: 'btn btn-sm', type: 'button', onclick: function (ev) { regerarPdf(r.id, ev.currentTarget, buscar); } }, [icone('refresh', 15), 'Gerar PDF']));
+    }
+    return el('tr', {}, [
+      el('td', { 'data-rotulo': 'Data' }, [el('div', { class: 'nome-cel' }, [el('b', { text: r.data }), el('span', { text: r.hora })])]),
+      el('td', { 'data-rotulo': 'Tipo' }, [el('span', { class: 'pilula' }, [el('span', { class: 'ponto cor-' + r.tipo }), r.tipoNome]), r.teste ? el('span', { class: 'pilula teste', style: { marginLeft: '6px' }, text: 'Teste' }) : null]),
+      el('td', { 'data-rotulo': 'Empregado' }, [el('div', { class: 'nome-cel' }, [el('b', { text: r.nome }), el('span', { text: 'AC ' + r.registroAC + ' · R3 ' + r.r3 + ' · ' + r.id })])]),
+      el('td', { 'data-rotulo': 'Empresa', text: r.empresa }),
+      el('td', { 'data-rotulo': 'Examinador', text: r.tecnicoNome }),
+      el('td', { 'data-rotulo': 'Resultado' }, [pilulaResultado(r.resultado)]),
+      acoes
+    ]);
+  }
+
+  function buscar() {
+    if (carregando) return;
+    var f = filtros();
+    if ((f.dataInicio && !dataValida(f.dataInicio)) || (f.dataFim && !dataValida(f.dataFim))) { avisar('Use datas no formato DD/MM/AAAA.', 'erro'); return; }
+    carregando = true;
+    var corpo = limpar($('#hCorpo'));
+    corpo.appendChild(el('tr', {}, [el('td', { colspan: 7 }, [el('div', { class: 'vazio' }, [el('span', { class: 'carregando' }), ' Carregando...'])])]));
+    api('api_consultarHistorico', f, pagina, 20).then(function (r) {
+      carregando = false;
+      pagina = r.pagina; paginas = r.paginas;
+      limpar(corpo);
+      if (!r.itens.length) corpo.appendChild(el('tr', {}, [el('td', { colspan: 7 }, [el('div', { class: 'vazio', text: 'Nenhum exame encontrado com estes filtros.' })])]));
+      r.itens.forEach(function (i) { corpo.appendChild(linha(i)); });
+      $('#hResumo').textContent = r.total + (r.total === 1 ? ' exame' : ' exames');
+      $('#hPagina').textContent = 'Página ' + r.pagina + ' de ' + r.paginas;
+      $('#hAnterior').disabled = r.pagina <= 1;
+      $('#hProxima').disabled = r.pagina >= r.paginas;
+    }).catch(function (e) { carregando = false; limpar(corpo); erroApi(e); });
+  }
+
+  Telas.historico = {
+    iniciar: function () {
+      Estado.modulos.forEach(function (m) { $('#hTipo').appendChild(el('option', { value: m.id, text: m.nomeCurto })); });
+      Estado.tecnicos.forEach(function (t) { $('#hTecnico').appendChild(el('option', { value: t.id, text: t.nome })); });
+      mascaraData($('#hInicio')); mascaraData($('#hFim'));
+      if (Estado.admin) $('#hTestesWrap').classList.remove('oculto');
+      $('#hBuscar').addEventListener('click', function () { pagina = 1; buscar(); });
+      $('#hTermo').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { pagina = 1; buscar(); } });
+      ['#hTipo', '#hTecnico', '#hTestes'].forEach(function (s) { $(s).addEventListener('change', function () { pagina = 1; buscar(); }); });
+      $('#hLimpar').addEventListener('click', function () {
+        ['#hTermo', '#hInicio', '#hFim'].forEach(function (s) { $(s).value = ''; });
+        $('#hTipo').value = ''; $('#hTecnico').value = ''; $('#hTestes').checked = false; pagina = 1; buscar();
+      });
+      $('#hAnterior').addEventListener('click', function () { if (pagina > 1) { pagina--; buscar(); } });
+      $('#hProxima').addEventListener('click', function () { if (pagina < paginas) { pagina++; buscar(); } });
+    },
+    abrir: function () { buscar(); }
+  };
+})();
+</script>

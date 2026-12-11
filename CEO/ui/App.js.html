@@ -1,0 +1,599 @@
+<script>
+/*
+ * ui/App.js — núcleo do frontend da CEO.
+ * Comunicação com o servidor, navegação, componentes compartilhados,
+ * motor de formulários dos exames e fluxo de impressão.
+ * Todo texto vindo do servidor é inserido com textContent (sem innerHTML com dados).
+ */
+window.Telas = window.Telas || {};
+window.Formularios = window.Formularios || {};
+
+var Estado = { app: null, admin: false, hoje: '', modulos: [], tecnicos: [], empresas: [], rota: 'inicio' };
+
+/* ---------- Comunicação ---------- */
+function api(nome) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    var r = google.script.run
+      .withSuccessHandler(function (res) {
+        if (res && res.ok) resolve(res.dados);
+        else reject(res || { erro: 'Resposta inválida do servidor.' });
+      })
+      .withFailureHandler(function (e) {
+        reject({ erro: 'Falha de comunicação com o servidor. Verifique a conexão e tente novamente.', detalhe: String(e && e.message || e) });
+      });
+    r[nome].apply(r, args);
+  });
+}
+
+/* ---------- Utilitários de DOM ---------- */
+function $(sel, raiz) { return (raiz || document).querySelector(sel); }
+function $$(sel, raiz) { return Array.prototype.slice.call((raiz || document).querySelectorAll(sel)); }
+
+/** Cria elemento: el('div', {class:'x', onclick: fn}, [filhos | 'texto']). Texto sempre via textContent. */
+function el(tag, attrs, filhos) {
+  var e = document.createElement(tag);
+  attrs = attrs || {};
+  Object.keys(attrs).forEach(function (k) {
+    var v = attrs[k];
+    if (v === null || v === undefined || v === false) return;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.indexOf('on') === 0 && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+    else e.setAttribute(k, v === true ? '' : v);
+  });
+  [].concat(filhos || []).forEach(function (f) {
+    if (f === null || f === undefined || f === false) return;
+    e.appendChild(typeof f === 'string' || typeof f === 'number' ? document.createTextNode(String(f)) : f);
+  });
+  return e;
+}
+function limpar(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+/* ---------- Ícones (SVG estáticos, sem dados do usuário) ---------- */
+var ICONES = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>',
+  chevrons: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  flask: '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 14h9"/>',
+  wind: '<path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/>',
+  shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="M8.5 12h7M9.5 15h5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  file: '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  building: '<path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4H14v17M14 9h4.5A1.5 1.5 0 0 1 20 10.5V21M3 21h18"/><path d="M8 8h2M8 12h2M8 16h2"/>',
+  nurse: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21c.6-4.3 3.3-7 7-7s6.4 2.7 7 7"/><path d="M12 15.5v3M10.5 17h3"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+};
+function icone(nome, tam) {
+  var s = tam || 18;
+  var span = document.createElement('span');
+  span.style.display = 'inline-flex';
+  span.innerHTML = '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONES[nome] || '') + '</svg>';
+  return span;
+}
+function aplicarIcones(raiz) {
+  $$('[data-icone]', raiz).forEach(function (i) {
+    if (i.dataset.ok) return;
+    i.dataset.ok = '1';
+    i.replaceWith(icone(i.dataset.icone, Number(i.dataset.tam) || 18));
+  });
+}
+var ICONE_MODULO = { PD4503: 'shield', TOXICOLOGICO: 'flask', ETILOMETRO: 'wind' };
+var COR_MODULO = { PD4503: 'var(--ved)', TOXICOLOGICO: 'var(--tox)', ETILOMETRO: 'var(--etil)' };
+
+/* ---------- Avisos e modal ---------- */
+function avisar(msg, tipo) {
+  var a = el('div', { class: 'aviso ' + (tipo || ''), role: 'status', text: msg });
+  $('#avisos').appendChild(a);
+  setTimeout(function () { a.style.opacity = '0'; a.style.transition = 'opacity .3s'; }, 4200);
+  setTimeout(function () { a.remove(); }, 4600);
+}
+function erroApi(e) { avisar((e && e.erro) || 'Ocorreu um erro inesperado.', 'erro'); }
+
+function modal(titulo, corpo, botoes) {
+  var fundo = el('div', { class: 'fundo-modal', role: 'dialog', 'aria-modal': 'true' });
+  var caixa = el('div', { class: 'modal' }, [el('h3', { text: titulo }), corpo]);
+  var rod = el('div', { class: 'rodape-modal' });
+  function fechar() { fundo.remove(); document.removeEventListener('keydown', esc); }
+  function esc(ev) { if (ev.key === 'Escape') fechar(); }
+  (botoes || [{ texto: 'Fechar' }]).forEach(function (b) {
+    rod.appendChild(el('button', { class: 'btn ' + (b.classe || ''), text: b.texto, onclick: function () {
+      var r = b.acao ? b.acao(fechar) : null;
+      if (r !== false && !b.manter) fechar();
+    } }));
+  });
+  caixa.appendChild(rod);
+  fundo.appendChild(caixa);
+  fundo.addEventListener('click', function (ev) { if (ev.target === fundo) fechar(); });
+  document.addEventListener('keydown', esc);
+  document.body.appendChild(fundo);
+  var primeiro = caixa.querySelector('input,select,textarea');
+  if (primeiro) primeiro.focus();
+  return { fechar: fechar, caixa: caixa };
+}
+
+/* ---------- Máscaras e campos ---------- */
+function mascaraData(input) {
+  input.setAttribute('inputmode', 'numeric');
+  input.setAttribute('placeholder', 'DD/MM/AAAA');
+  input.maxLength = 10;
+  input.addEventListener('input', function () {
+    var d = input.value.replace(/\D/g, '').slice(0, 8);
+    var r = d.slice(0, 2);
+    if (d.length > 2) r += '/' + d.slice(2, 4);
+    if (d.length > 4) r += '/' + d.slice(4);
+    input.value = r;
+  });
+}
+function mascaraHora(input) {
+  input.setAttribute('inputmode', 'numeric');
+  input.setAttribute('placeholder', 'HH:MM');
+  input.maxLength = 5;
+  input.addEventListener('input', function () {
+    var d = input.value.replace(/\D/g, '').slice(0, 4);
+    input.value = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+  });
+}
+function horaAtual() {
+  var d = new Date();
+  return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+function dataValida(t) {
+  var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t || '');
+  if (!m) return false;
+  var d = new Date(+m[3], +m[2] - 1, +m[1]);
+  return d.getFullYear() === +m[3] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1];
+}
+
+/** Bloco de campo: rótulo + controle + mensagem de erro. */
+function campoBloco(opc, controle) {
+  var id = 'f_' + opc.campo + '_' + Math.random().toString(36).slice(2, 7);
+  if (controle.tagName !== 'DIV') controle.id = id;
+  var bloco = el('div', { class: 'campo ' + (opc.col || 'c-12'), 'data-campo': opc.campo }, [
+    el('label', { for: id, class: opc.obrig ? 'obrig' : '', text: opc.rotulo }),
+    controle,
+    opc.ajuda ? el('div', { class: 'ajuda', text: opc.ajuda }) : null,
+    el('div', { class: 'msg-erro' })
+  ]);
+  if (opc.max && controle.tagName === 'INPUT' && !opc.semContador) {
+    var cont = el('div', { class: 'contador', text: '0/' + opc.max });
+    controle.addEventListener('input', function () { cont.textContent = controle.value.length + '/' + opc.max; });
+    bloco.insertBefore(cont, bloco.lastChild);
+    bloco._contador = cont;
+  }
+  return bloco;
+}
+
+function grupoOpcoes(nome, opcoes, opc) {
+  opc = opc || {};
+  var g = el('div', { class: 'opcoes', role: 'radiogroup' });
+  opcoes.forEach(function (o) {
+    var valor = typeof o === 'string' ? o : o.valor;
+    var rotulo = typeof o === 'string' ? o : o.rotulo;
+    g.appendChild(el('label', { class: 'opcao' }, [
+      el('input', { type: 'radio', name: nome, value: valor }),
+      el('span', { text: rotulo })
+    ]));
+  });
+  if (opc.onchange) g.addEventListener('change', opc.onchange);
+  return g;
+}
+function valorRadio(raiz, nome) {
+  var r = raiz.querySelector('input[name="' + nome + '"]:checked');
+  return r ? r.value : '';
+}
+
+function marcarErros(raiz, erros) {
+  $$('.campo.com-erro', raiz).forEach(function (c) { c.classList.remove('com-erro'); c.querySelector('.msg-erro').textContent = ''; });
+  var semCampo = [];
+  (erros || []).forEach(function (e) {
+    var bloco = raiz.querySelector('[data-campo="' + e.campo + '"]');
+    if (bloco) {
+      bloco.classList.add('com-erro');
+      var m = bloco.querySelector('.msg-erro');
+      if (m && !m.textContent) m.textContent = e.mensagem;
+    } else semCampo.push(e.mensagem);
+  });
+  var primeiro = raiz.querySelector('.com-erro');
+  if (primeiro) primeiro.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return semCampo;
+}
+
+/* ---------- Componente: seleção do examinador ---------- */
+function componenteTecnico(estadoForm) {
+  var sel = el('select', {}, [el('option', { value: '', text: 'Selecione o examinador' })]);
+  Estado.tecnicos.forEach(function (t) { sel.appendChild(el('option', { value: t.id, text: t.nome })); });
+  var coren = el('input', { type: 'text', readonly: true, placeholder: 'Preenchido pelo cadastro', tabindex: '-1' });
+  function atualizar() {
+    var t = Estado.tecnicos.filter(function (x) { return x.id === sel.value; })[0];
+    coren.value = t ? t.coren : '';
+    if (t) try { localStorage.setItem('ceo_ultimo_tecnico', t.id); } catch (e) {}
+  }
+  sel.addEventListener('change', atualizar);
+  try {
+    var ultimo = estadoForm.tecnicoId || localStorage.getItem('ceo_ultimo_tecnico');
+    if (ultimo && Estado.tecnicos.some(function (t) { return t.id === ultimo; })) { sel.value = ultimo; }
+  } catch (e) {}
+  atualizar();
+  var linha = el('div', { class: 'linha-campos' }, [
+    campoBloco({ campo: 'tecnicoId', rotulo: 'Nome do examinador', obrig: true, col: 'c-8' }, sel),
+    campoBloco({ campo: 'tecnicoCoren', rotulo: 'Registro COREN', col: 'c-4', ajuda: 'Vem do cadastro de técnicos.' }, coren)
+  ]);
+  var aviso = !Estado.tecnicos.length ? el('div', { class: 'alerta-config', text: 'Nenhum técnico ativo cadastrado. Cadastre em Cadastros › Técnicos de enfermagem.' }) : null;
+  return { el: el('div', {}, [aviso, linha]), valor: function () { return sel.value; } };
+}
+
+/* ---------- Componente: identificação do empregado ---------- */
+function componenteEmpregado() {
+  var estado = { id: '', original: null };
+  var campos = {
+    nome: el('input', { type: 'text', maxlength: 120, autocomplete: 'off' }),
+    dataNascimento: el('input', { type: 'text' }),
+    empresa: el('input', { type: 'text', maxlength: 80, list: 'listaEmpresas', autocomplete: 'off' }),
+    registroAC: el('input', { type: 'text', maxlength: 20, autocomplete: 'off' }),
+    r3: el('input', { type: 'text', maxlength: 20, autocomplete: 'off' }),
+    contato: el('input', { type: 'text', maxlength: 40, autocomplete: 'off' })
+  };
+  mascaraData(campos.dataNascimento);
+
+  var busca = el('input', { type: 'search', placeholder: 'Pesquisar por nome, Registro AC ou R3', autocomplete: 'off', 'aria-label': 'Pesquisar empregado' });
+  var sugestoes = el('div', { class: 'sugestoes oculto', role: 'listbox' });
+  var buscaWrap = el('div', { class: 'busca-wrap' }, [icone('search', 16), busca, sugestoes]);
+  buscaWrap.firstChild.classList.add('lupa');
+  buscaWrap.firstChild.querySelector('svg').classList.add('lupa');
+  var faixa = el('div', { class: 'selecionado oculto' });
+
+  var temporizador = null, seq = 0;
+  busca.addEventListener('input', function () {
+    clearTimeout(temporizador);
+    var termo = busca.value.trim();
+    if (termo.length < 2) { sugestoes.classList.add('oculto'); return; }
+    temporizador = setTimeout(function () {
+      var meu = ++seq;
+      limpar(sugestoes).appendChild(el('div', { class: 'vazio' }, [el('span', { class: 'carregando' }), ' Pesquisando...']));
+      sugestoes.classList.remove('oculto');
+      api('api_buscarEmpregados', termo).then(function (lista) {
+        if (meu !== seq) return;
+        limpar(sugestoes);
+        if (!lista.length) {
+          sugestoes.appendChild(el('div', { class: 'vazio', text: 'Nenhum cadastro encontrado. Preencha os dados abaixo para cadastrar.' }));
+          return;
+        }
+        lista.forEach(function (p) {
+          sugestoes.appendChild(el('button', { type: 'button', onclick: function () { selecionar(p); } }, [
+            el('b', { text: p.nome }),
+            el('span', { text: 'AC ' + p.registroAC + ' · R3 ' + p.r3 + ' · ' + p.empresa })
+          ]));
+        });
+      }).catch(function (e) { if (meu === seq) { sugestoes.classList.add('oculto'); erroApi(e); } });
+    }, 300);
+  });
+  document.addEventListener('click', function (ev) { if (!buscaWrap.contains(ev.target)) sugestoes.classList.add('oculto'); });
+
+  function selecionar(p) {
+    estado.id = p.id; estado.original = p;
+    Object.keys(campos).forEach(function (k) { campos[k].value = p[k] || ''; campos[k].dispatchEvent(new Event('input')); });
+    busca.value = ''; sugestoes.classList.add('oculto');
+    limpar(faixa).appendChild(icone('check', 16));
+    faixa.appendChild(el('span', { text: 'Cadastro selecionado: ' + p.nome + ' (' + p.id + '). Alterações nos campos atualizarão o cadastro.' }));
+    faixa.appendChild(el('span', { style: { flex: '1' } }));
+    faixa.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-fantasma', text: 'Limpar', onclick: novo }));
+    faixa.classList.remove('oculto');
+  }
+  function novo() {
+    estado.id = ''; estado.original = null;
+    Object.keys(campos).forEach(function (k) { campos[k].value = ''; });
+    faixa.classList.add('oculto');
+    busca.focus();
+  }
+
+  var raiz = el('div', {}, [
+    el('div', { class: 'campo', style: { marginBottom: '14px' } }, [el('label', { class: 'rotulo', text: 'Pesquisar cadastro' }), buscaWrap]),
+    faixa,
+    el('div', { class: 'linha-campos' }, [
+      campoBloco({ campo: 'nome', rotulo: 'Nome completo', obrig: true, col: 'c-8', max: 120, semContador: true }, campos.nome),
+      campoBloco({ campo: 'dataNascimento', rotulo: 'Data de nascimento (DN)', obrig: true, col: 'c-4' }, campos.dataNascimento),
+      campoBloco({ campo: 'empresa', rotulo: 'Empresa', obrig: true, col: 'c-6', ajuda: 'Escolha uma empresa da lista ou digite um novo nome.' }, campos.empresa),
+      campoBloco({ campo: 'contato', rotulo: 'Contato', col: 'c-6' }, campos.contato),
+      campoBloco({ campo: 'registroAC', rotulo: 'Registro AC', obrig: true, col: 'c-6' }, campos.registroAC),
+      campoBloco({ campo: 'r3', rotulo: 'R3', obrig: true, col: 'c-6' }, campos.r3)
+    ])
+  ]);
+  return {
+    el: raiz,
+    valor: function () {
+      var v = { id: estado.id };
+      Object.keys(campos).forEach(function (k) { v[k] = campos[k].value.trim(); });
+      return v;
+    },
+    preencher: selecionar
+  };
+}
+
+/** Lista de empresas (datalist compartilhado). */
+function carregarEmpresas() {
+  return api('api_listarEmpresas', '').then(function (lista) {
+    Estado.empresas = lista;
+    var dl = $('#listaEmpresas') || document.body.appendChild(el('datalist', { id: 'listaEmpresas' }));
+    limpar(dl);
+    lista.forEach(function (e) { dl.appendChild(el('option', { value: e.nome })); });
+  }).catch(function () {});
+}
+
+/* ---------- Motor de formulários dos exames ----------
+ * Cada form_*.html registra Formularios[ID] = { secoes: [...], aoMontar?(ctx), coletarCampos(ctx) }.
+ * Seções suportadas: 'empregado', 'termo', 'tecnico', ou { titulo, montar(ctx) }.
+ */
+var FormularioAtual = null;
+
+function abrirFormulario(idModulo, preservar) {
+  var modulo = Estado.modulos.filter(function (m) { return m.id === idModulo; })[0];
+  var def = Formularios[idModulo];
+  if (!modulo || !def) { avisar('Formulário não disponível.', 'erro'); return; }
+  var tela = $('#view-formulario');
+  limpar(tela);
+  var ctx = { modulo: modulo, opcoes: modulo.opcoes || {}, raiz: tela, tecnicoId: preservar && preservar.tecnicoId };
+
+  var cab = el('div', { class: 'form-cabecalho' }, [
+    el('div', { class: 'icone-tipo', style: { background: COR_MODULO[modulo.id] } }, [icone(ICONE_MODULO[modulo.id], 22)]),
+    el('div', {}, [el('h2', { style: { margin: 0, fontSize: '19px' }, text: modulo.nome }), el('div', { class: 'ajuda', text: modulo.descricao })]),
+    el('div', { style: { flex: 1 } }),
+    el('button', { class: 'btn btn-fantasma', type: 'button', onclick: function () { navegar('novo'); } }, [icone('x', 16), 'Cancelar'])
+  ]);
+  var resumoErros = el('div', { class: 'resumo-erros oculto', role: 'alert' });
+  tela.appendChild(cab);
+  tela.appendChild(resumoErros);
+
+  var n = 0;
+  def.secoes.forEach(function (s) {
+    n++;
+    var titulo, desc, conteudo;
+    if (s === 'empregado') {
+      ctx.empregado = componenteEmpregado();
+      titulo = 'Identificação do colaborador'; desc = 'Pesquise um cadastro existente ou preencha para cadastrar.'; conteudo = ctx.empregado.el;
+    } else if (s === 'termo') {
+      titulo = 'Termo de anuência'; desc = 'Texto oficial impresso no documento. A assinatura do colaborador é feita no papel.';
+      conteudo = el('div', { class: 'termo-texto', text: ctx.opcoes.termo || '' });
+    } else if (s === 'tecnico') {
+      ctx.tecnico = componenteTecnico(ctx);
+      titulo = 'Examinador'; desc = 'Selecione o técnico de enfermagem responsável.'; conteudo = ctx.tecnico.el;
+    } else {
+      titulo = s.titulo; desc = s.desc; conteudo = s.montar(ctx);
+    }
+    tela.appendChild(el('section', { class: 'card card-pad secao' }, [
+      el('div', { class: 'secao-titulo' }, [el('span', { class: 'num', text: String(n) }), el('div', {}, [el('h3', { text: titulo }), desc ? el('p', { class: 'desc', style: { margin: 0 }, text: desc }) : null])]),
+      conteudo
+    ]));
+  });
+
+  var btnSalvar = el('button', { class: 'btn btn-primario', type: 'button' }, [icone('file', 16), 'Salvar e gerar PDF']);
+  tela.appendChild(el('div', { class: 'barra-acoes' }, [
+    el('div', { class: 'ajuda', text: 'Campos com * são obrigatórios. Assinaturas e carimbo ficam em branco para preenchimento no papel.' }),
+    btnSalvar
+  ]));
+
+  btnSalvar.addEventListener('click', function () { salvarFormulario(ctx, def, btnSalvar, resumoErros); });
+  if (def.aoMontar) def.aoMontar(ctx);
+  FormularioAtual = ctx;
+  mostrarTela('formulario', modulo.nome, 'Novo exame');
+}
+
+/** Campos de data/hora/motivo/resultado comuns, montados por quem precisa. */
+function camposDataHora(ctx, rotuloData, rotuloHora, col) {
+  col = col || 'c-6';
+  ctx.inData = el('input', { type: 'text', value: Estado.hoje });
+  ctx.inHora = el('input', { type: 'text', value: horaAtual() });
+  mascaraData(ctx.inData); mascaraHora(ctx.inHora);
+  return [
+    campoBloco({ campo: 'data', rotulo: rotuloData, obrig: true, col: col, ajuda: 'Preenchida com a data de hoje; pode ser alterada.' }, ctx.inData),
+    campoBloco({ campo: 'hora', rotulo: rotuloHora, obrig: true, col: col }, ctx.inHora)
+  ];
+}
+function campoMotivo(ctx) {
+  var g = grupoOpcoes('motivo', ctx.opcoes.motivos || []);
+  var b = campoBloco({ campo: 'motivo', rotulo: 'Motivo do teste', obrig: true }, g);
+  ctx.motivo = function () { return valorRadio(ctx.raiz, 'motivo'); };
+  return b;
+}
+function campoResultado(ctx) {
+  var g = grupoOpcoes('resultado', ctx.opcoes.resultados || []);
+  ctx.resultado = function () { return valorRadio(ctx.raiz, 'resultado'); };
+  return campoBloco({ campo: 'resultado', rotulo: 'Resultado', obrig: true, ajuda: 'Definido pelo examinador. O sistema não decide o resultado automaticamente.' }, g);
+}
+function entradaTexto(ctx, campo, rotulo, opc) {
+  opc = opc || {};
+  var i = el('input', { type: 'text', maxlength: opc.max || 120, autocomplete: 'off', inputmode: opc.inputmode || null, placeholder: opc.placeholder || null });
+  ctx.campos = ctx.campos || {};
+  ctx.campos[campo] = i;
+  return campoBloco({ campo: campo, rotulo: rotulo, obrig: opc.obrig, col: opc.col, max: opc.max, ajuda: opc.ajuda, semContador: opc.semContador }, i);
+}
+
+/** Validação rápida no navegador (apenas para UX; o servidor valida tudo de novo). */
+function validarNoCliente(payload) {
+  var e = [];
+  var emp = payload.empregado || {};
+  if (!emp.nome) e.push({ campo: 'nome', mensagem: 'Informe o nome completo.' });
+  if (!dataValida(emp.dataNascimento)) e.push({ campo: 'dataNascimento', mensagem: 'Informe a data no formato DD/MM/AAAA.' });
+  if (!emp.empresa) e.push({ campo: 'empresa', mensagem: 'Informe a empresa.' });
+  if (!emp.registroAC) e.push({ campo: 'registroAC', mensagem: 'Informe o Registro AC.' });
+  if (!emp.r3) e.push({ campo: 'r3', mensagem: 'Informe o R3.' });
+  if (!payload.tecnicoId) e.push({ campo: 'tecnicoId', mensagem: 'Selecione o examinador.' });
+  if (payload.motivo !== undefined && !payload.motivo) e.push({ campo: 'motivo', mensagem: 'Selecione o motivo do teste.' });
+  if (!dataValida(payload.data)) e.push({ campo: 'data', mensagem: 'Informe a data no formato DD/MM/AAAA.' });
+  if (payload.hora !== undefined && !/^\d{2}:\d{2}$/.test(payload.hora || '')) e.push({ campo: 'hora', mensagem: 'Informe a hora no formato HH:MM.' });
+  if (payload.resultado !== undefined && !payload.resultado) e.push({ campo: 'resultado', mensagem: 'Selecione o resultado.' });
+  return e;
+}
+
+function salvarFormulario(ctx, def, btn, resumo) {
+  var payload = {
+    empregado: ctx.empregado.valor(),
+    tecnicoId: ctx.tecnico ? ctx.tecnico.valor() : '',
+    motivo: ctx.motivo ? ctx.motivo() : undefined,
+    data: ctx.inData ? ctx.inData.value.trim() : '',
+    hora: ctx.inHora ? ctx.inHora.value.trim() : undefined,
+    resultado: ctx.resultado ? ctx.resultado() : undefined,
+    campos: def.coletarCampos(ctx)
+  };
+  var errosCli = validarNoCliente(payload).concat(def.validarCliente ? def.validarCliente(ctx, payload) : []);
+  if (errosCli.length) { mostrarErros(ctx.raiz, resumo, errosCli); return; }
+
+  btn.disabled = true;
+  limpar(btn).appendChild(el('span', { class: 'carregando' }));
+  btn.appendChild(document.createTextNode(' Salvando e gerando PDF...'));
+  resumo.classList.add('oculto');
+  api('api_salvarExame', ctx.modulo.id, payload).then(function (r) {
+    carregarEmpresas();
+    Telas.inicio && Telas.inicio.invalidar && Telas.inicio.invalidar();
+    mostrarSucesso(ctx, r, payload);
+  }).catch(function (e) {
+    btn.disabled = false;
+    limpar(btn).appendChild(icone('file', 16));
+    btn.appendChild(document.createTextNode('Salvar e gerar PDF'));
+    if (e && e.erros) mostrarErros(ctx.raiz, resumo, e.erros);
+    else erroApi(e);
+  });
+}
+
+function mostrarErros(raiz, resumo, erros) {
+  var soltos = marcarErros(raiz, erros);
+  limpar(resumo).appendChild(el('b', { text: 'Revise ' + erros.length + (erros.length > 1 ? ' campos.' : ' campo.') }));
+  if (soltos.length) resumo.appendChild(el('ul', {}, soltos.map(function (m) { return el('li', { text: m }); })));
+  resumo.classList.remove('oculto');
+}
+
+function mostrarSucesso(ctx, r, payload) {
+  var tela = $('#view-formulario');
+  limpar(tela);
+  var pendente = !r.pdf;
+  var botoes = el('div', { class: 'botoes' });
+  if (!pendente) {
+    botoes.appendChild(el('a', { class: 'btn', href: r.pdf.url, target: '_blank', rel: 'noopener' }, [icone('file', 16), 'Abrir PDF']));
+    botoes.appendChild(el('button', { class: 'btn', type: 'button', onclick: function (ev) { imprimirExame(r.id, ev.currentTarget); } }, [icone('printer', 16), 'Imprimir']));
+  } else {
+    botoes.appendChild(el('button', { class: 'btn', type: 'button', onclick: function (ev) { regerarPdf(r.id, ev.currentTarget, function () { navegar('historico'); }); } }, [icone('refresh', 16), 'Gerar PDF novamente']));
+  }
+  botoes.appendChild(el('button', { class: 'btn btn-primario', type: 'button', onclick: function () { abrirFormulario(ctx.modulo.id, { tecnicoId: payload.tecnicoId }); } }, [icone('plus', 16), 'Novo exame']));
+  tela.appendChild(el('div', { class: 'card sucesso' }, [
+    el('div', { class: 'selo' }, [icone(pendente ? 'alert' : 'check', 34)]),
+    el('h2', { text: pendente ? 'Exame registrado (PDF pendente)' : 'Exame registrado com sucesso' }),
+    el('p', { class: 'desc' }, ['Identificador: ', el('span', { class: 'id', text: r.id })]),
+    !pendente ? el('p', { class: 'ajuda', text: r.pdf.nome }) : el('p', { class: 'ajuda', text: r.aviso || '' }),
+    botoes,
+    el('p', { class: 'ajuda', style: { marginTop: '18px' }, text: 'O PDF foi salvo no Drive, na pasta do tipo de exame, ano e mês da data do exame.' })
+  ]));
+}
+
+/* ---------- PDF: impressão e regeração ---------- */
+function base64ParaBlob(b64) {
+  var bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+  for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+  return new Blob([u8], { type: 'application/pdf' });
+}
+
+/**
+ * Imprimir: carrega o PDF (A4) num iframe oculto e chama a impressão do navegador.
+ * Se o navegador não permitir, oferece abrir o PDF no visualizador (Ctrl+P).
+ */
+function imprimirExame(id, botao) {
+  var original = botao ? Array.prototype.slice.call(botao.childNodes) : null;
+  if (botao) { botao.disabled = true; limpar(botao).appendChild(el('span', { class: 'carregando' })); botao.appendChild(document.createTextNode(' Preparando...')); }
+  function restaurar() { if (botao) { botao.disabled = false; limpar(botao); original.forEach(function (n) { botao.appendChild(n); }); } }
+  api('api_obterPdf', id).then(function (pdf) {
+    var url = URL.createObjectURL(base64ParaBlob(pdf.base64));
+    var antigo = $('#quadroImpressao'); if (antigo) antigo.remove();
+    var quadro = el('iframe', { id: 'quadroImpressao', title: 'Impressão', style: { position: 'fixed', right: '0', bottom: '0', width: '1px', height: '1px', border: '0', opacity: '0' } });
+    var tentou = false;
+    quadro.onload = function () {
+      if (tentou) return; tentou = true;
+      setTimeout(function () {
+        try { quadro.contentWindow.focus(); quadro.contentWindow.print(); restaurar(); }
+        catch (e) { restaurar(); oferecerAbrir(url, pdf); }
+      }, 400);
+    };
+    quadro.src = url;
+    document.body.appendChild(quadro);
+    setTimeout(function () { if (!tentou) { tentou = true; restaurar(); oferecerAbrir(url, pdf); } }, 8000);
+  }).catch(function (e) { restaurar(); erroApi(e); });
+}
+function oferecerAbrir(url, pdf) {
+  modal('Imprimir documento', el('p', { text: 'Seu navegador não permitiu a impressão direta. Abra o PDF e use Ctrl+P (ou o botão de impressão do visualizador).' }), [
+    { texto: 'Abrir no Drive', acao: function () { window.open(pdf.url, '_blank', 'noopener'); } },
+    { texto: 'Abrir PDF para imprimir', classe: 'btn-primario', acao: function () { window.open(url, '_blank'); } }
+  ]);
+}
+function regerarPdf(id, botao, depois) {
+  if (botao) botao.disabled = true;
+  api('api_regerarPdf', id).then(function () {
+    avisar('PDF gerado com sucesso.', 'ok');
+    if (depois) depois();
+  }).catch(function (e) { if (botao) botao.disabled = false; erroApi(e); });
+}
+
+/* ---------- Navegação ---------- */
+var TITULOS = {
+  inicio: ['Início', 'Visão geral dos exames'],
+  novo: ['Novo exame', 'Escolha o tipo de exame'],
+  historico: ['Histórico', 'Todos os exames registrados'],
+  cadastros: ['Cadastros', 'Técnicos, empregados e empresas']
+};
+function mostrarTela(nome, titulo, subtitulo) {
+  $$('.view').forEach(function (v) { v.classList.add('oculto'); });
+  var v = $('#view-' + nome);
+  v.classList.remove('oculto');
+  v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
+  $('#tituloPagina').textContent = titulo;
+  $('#subtituloPagina').textContent = subtitulo || '';
+  document.body.classList.remove('menu-aberto');
+  window.scrollTo(0, 0);
+}
+function navegar(rota) {
+  Estado.rota = rota;
+  $$('#nav button').forEach(function (b) { b.classList.toggle('ativo', b.dataset.rota === rota); });
+  var t = TITULOS[rota];
+  mostrarTela(rota, t[0], t[1]);
+  if (Telas[rota] && Telas[rota].abrir) Telas[rota].abrir();
+}
+
+/* ---------- Inicialização ---------- */
+function iniciar() {
+  aplicarIcones(document);
+  $$('#nav button[data-rota]').forEach(function (b) { b.addEventListener('click', function () { navegar(b.dataset.rota); }); });
+  $('#btnRecolher').addEventListener('click', function () {
+    document.body.classList.toggle('recolhida');
+    try { localStorage.setItem('ceo_menu_recolhido', document.body.classList.contains('recolhida') ? '1' : ''); } catch (e) {}
+  });
+  $('#btnMenu').addEventListener('click', function () { document.body.classList.toggle('menu-aberto'); });
+  try { if (localStorage.getItem('ceo_menu_recolhido')) document.body.classList.add('recolhida'); } catch (e) {}
+
+  api('api_inicializar').then(function (d) {
+    Estado.app = d.app; Estado.admin = d.admin; Estado.hoje = d.hoje;
+    Estado.modulos = d.modulos; Estado.tecnicos = d.tecnicos;
+    $('#dataHoje').textContent = d.hoje;
+    Object.keys(Telas).forEach(function (k) { if (Telas[k].iniciar) Telas[k].iniciar(); });
+    carregarEmpresas();
+    navegar('inicio');
+  }).catch(function (e) {
+    var a = $('#alertaConfig');
+    a.textContent = (e && e.erro) || 'Não foi possível iniciar a aplicação.';
+    a.classList.remove('oculto');
+  });
+}
+window.addEventListener('load', iniciar);
+
+/** Recarrega a lista de técnicos (após alterações no cadastro). */
+function recarregarTecnicos() {
+  return api('api_inicializar').then(function (d) { Estado.tecnicos = d.tecnicos; });
+}
+</script>
