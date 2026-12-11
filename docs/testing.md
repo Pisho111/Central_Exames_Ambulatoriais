@@ -36,5 +36,5 @@ Página `.../dev?pagina=testes` (somente administrador). Etapas:
 
 ## Verificação visual pendente
 
-- Cabeçalho SOU+ dos PDFs de Toxicológico e Etilômetro (área reservada; logotipo não reproduzido).
+- Cabeçalho SOU+ dos PDFs de Toxicológico e Etilômetro (logotipo oficial fornecido em `CEO/assets/Sou+.png`).
 - Aprovação do layout dos PDFs pelo responsável.
