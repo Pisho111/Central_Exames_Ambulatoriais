@@ -15,7 +15,10 @@ var CEO = Object.freeze({
 
   PADRAO: Object.freeze({
     PLANILHA_ID: '193fmQN76t_ZnRJK6AnPMMR3NvO1vJqcQdggEXjFErSs',
-    PASTA_RAIZ_ID: '1ZPy8_1YUH_Ub-ZIEDpC9FXEXes8i_VWa'
+    PASTA_RAIZ_ID: '1ZPy8_1YUH_Ub-ZIEDpC9FXEXes8i_VWa',
+    // Contas autorizadas (definidas pelo responsável em 11/12/2026).
+    ACESSO_EMAILS: 'enfermagemambulatorio@aperam.com',
+    ADMIN_EMAILS: 'higor.fernandes1@aperam.com'
   }),
 
   /** Pasta (dentro da raiz) que recebe somente os PDFs de testes automatizados. */

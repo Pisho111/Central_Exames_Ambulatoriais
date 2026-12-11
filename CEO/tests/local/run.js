@@ -75,9 +75,9 @@ listar(RAIZ, '.html').forEach(f => {
     });
   });
 });
-teste('appsscript.json é JSON válido e com acesso restrito', () => {
+teste('appsscript.json é JSON válido e com acesso restrito ao domínio', () => {
   const m = JSON.parse(fs.readFileSync(path.join(RAIZ, 'appsscript.json'), 'utf8'));
-  igual(m.webapp.access, 'MYSELF');
+  igual(m.webapp.access, 'DOMAIN');
   verdade(m.oauthScopes.indexOf('https://www.googleapis.com/auth/spreadsheets') !== -1);
 });
 

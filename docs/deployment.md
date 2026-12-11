@@ -34,6 +34,15 @@ O `.claspignore` envia apenas `appsscript.json`, `core/`, `modulos/`, `ui/`, `pd
 
 ## Produção
 
+Implantação atual: **CEO 1.0.0** (versão 1), publicada em 11/12/2026 com autorização do responsável.
+
+- URL: https://script.google.com/a/macros/aperam.com/s/AKfycbxTFz3II3wWkpBQk2UY_XCrWzArilg5nnOd2_dxDx8mDW-46KU700q24-W96hM_TdvCSA/exec
+- Executa como: dono do script. Acesso: domínio aperam.com, filtrado por `ACESSO_EMAILS`.
+- Acesso: `enfermagemambulatorio@aperam.com` (conta compartilhada dos técnicos) e `higor.fernandes1@aperam.com` (responsável e administrador), definidos em `CEO.PADRAO` (podem ser sobrescritos nas Propriedades do Script).
+- Para atualizar: `clasp push`, `clasp create-version "CEO x.y.z"` e `clasp update-deployment AKfycbxTFz3II3wWkpBQk2UY_XCrWzArilg5nnOd2_dxDx8mDW-46KU700q24-W96hM_TdvCSA -V <versão>` (mantém a mesma URL).
+
+### Como foi feita a primeira publicação
+
 **Somente com autorização do responsável.** Ao autorizar:
 
 1. `clasp version "CEO 1.0.0"` e criar uma implantação com essa versão (Implantar → Nova implantação → App da Web).

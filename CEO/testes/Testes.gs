@@ -186,6 +186,9 @@ var TESTES_ETAPAS_ = {
     check('dashboard: total por tipo soma o total do período', d.tipos.reduce(function (s, x) { return s + x.total; }, 0) === d.totalPeriodo, d.totalPeriodo);
     check('dashboard: série mensal', d.mensal.length > 0, d.mensal.length);
     check('dashboard: examinadores', d.examinadores.length > 0);
+    // O técnico fictício não deve aparecer para os técnicos reais após os testes.
+    comLock_(function () { salvarTecnicoInterno_({ id: t.id, nome: t.nome, coren: t.coren, ativo: false }); });
+    check('técnico de teste desativado ao final', !listarTecnicos_(false).some(function (x) { return x.id === t.id; }));
   }
 };
 
