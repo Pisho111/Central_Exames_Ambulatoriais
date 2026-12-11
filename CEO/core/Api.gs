@@ -20,6 +20,10 @@ function executarApi_(nome, fn) {
 /** Dados iniciais da aplicação. */
 function api_inicializar() {
   return executarApi_('inicializar', function () {
+    if (!planilhaConfigurada_()) {
+      if (!ehAdmin_()) throw new ErroNegocio_('A CEO ainda não foi configurada. Peça ao responsável para abrir o sistema uma vez.');
+      configurarPlanilha(); // primeira abertura pelo responsável: cria só as abas que faltam
+    }
     return {
       app: { nome: CEO.NOME_APP, versao: CEO.VERSAO },
       admin: ehAdmin_(),

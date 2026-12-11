@@ -18,6 +18,12 @@ function estruturasAbas_() {
   return lista;
 }
 
+/** Verdadeiro quando todas as abas da CEO já existem (somente leitura). */
+function planilhaConfigurada_() {
+  var ss = planilha_();
+  return estruturasAbas_().every(function (e) { return !!ss.getSheetByName(e.nome); });
+}
+
 /**
  * Executar pelo editor (ou pela tela de administração) uma vez após a instalação.
  * Pode ser executada de novo com segurança.

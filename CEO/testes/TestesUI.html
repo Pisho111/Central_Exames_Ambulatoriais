@@ -67,7 +67,9 @@ function concorrencia() {
 }
 function comunicacao() {
   var b = bloco('Comunicação frontend/backend');
-  return chamar('api_inicializar').then(function (d) {
+  return chamar('api_inicializar').catch(function (e) {
+    linha(b, { nome: 'api_inicializar responde', ok: false, detalhe: (e && (e.erro || e.message)) || e }); throw e;
+  }).then(function (d) {
     linha(b, { nome: 'api_inicializar responde', ok: !!d.app, detalhe: d.app.nome + ' ' + d.app.versao });
     linha(b, { nome: 'usuário reconhecido como administrador', ok: d.admin === true });
     linha(b, { nome: '3 módulos disponíveis', ok: d.modulos.length === 3, detalhe: d.modulos.map(function (m) { return m.id; }).join(', ') });
@@ -80,11 +82,13 @@ function comunicacao() {
 document.getElementById('btn').addEventListener('click', function () {
   var btn = this; btn.disabled = true; total = 0; falhas = 0;
   document.getElementById('saida').textContent = ''; document.getElementById('resumo').textContent = 'Executando...';
-  comunicacao()
-    .then(function () { return etapa('planilha', 'Planilha CEA'); })
+  function seguro(p) { return function () { return Promise.resolve().then(p).catch(function (e) {
+    linha(bloco('Erro'), { nome: 'Etapa interrompida', ok: false, detalhe: (e && (e.erro || e.message)) || String(e) }); }); }; }
+  etapa('planilha', 'Planilha CEA')
+    .then(seguro(comunicacao))
     .then(function () { return etapa('cadastros', 'Cadastros'); })
     .then(function () { return etapa('exames', 'Exames, PDFs e Drive'); })
-    .then(concorrencia)
+    .then(seguro(concorrencia))
     .then(function () { return etapa('consultas', 'Histórico, filtros e dashboard'); })
     .then(function () {
       var r = document.getElementById('resumo');
