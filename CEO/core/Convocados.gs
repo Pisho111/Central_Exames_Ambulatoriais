@@ -41,17 +41,31 @@ function minutosDaHora_(h) {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-/** O exame `r` atende à convocação `c`? Mesmo registro (AC ou R3), ou mesmo nome no mesmo dia, e nunca antes do bloqueio. */
+/** Data e hora em minutos corridos (compara também na virada do dia). null se faltar um dos dois. */
+function minutosCorridos_(data, hora) {
+  var p = analisarData_(dataParaTexto_(data)), h = minutosDaHora_(hora);
+  return p && h !== null ? Date.UTC(p.a, p.m - 1, p.d) / 60000 + h : null;
+}
+
+/**
+ * O exame `r` atende à convocação `c`? Mesmo registro (AC ou R3), ou mesmo nome completo em até 24 horas.
+ * O e-mail pode chegar depois do atendimento: vale também o exame feito até
+ * CEO.CONVOCADO_TOLERANCIA_MIN minutos antes do bloqueio.
+ */
 function exameAtendeConvocacao_(r, c) {
-  var diaExame = chaveData_(r.Data_Exame), dia = chaveData_(c.Data);
-  if (!dia || diaExame < dia) return false;
-  if (diaExame === dia) {
-    var hExame = minutosDaHora_(r.Hora_Exame), hBloqueio = minutosDaHora_(c.Hora);
-    if (hExame !== null && hBloqueio !== null && hExame < hBloqueio) return false;
+  var exame = minutosCorridos_(r.Data_Exame, r.Hora_Exame), bloqueio = minutosCorridos_(c.Data, c.Hora), proximo;
+  if (exame !== null && bloqueio !== null) {
+    if (exame < bloqueio - CEO.CONVOCADO_TOLERANCIA_MIN) return false;
+    proximo = exame < bloqueio + 1440;
+  } else { // sem a hora, compara só o dia
+    var diaExame = chaveData_(r.Data_Exame), dia = chaveData_(c.Data);
+    if (!dia || diaExame < dia) return false;
+    proximo = diaExame === dia;
   }
   var registro = normalizarCodigo_(c.Registro);
-  if (registro && (normalizarCodigo_(r.Registro_AC) === registro || normalizarCodigo_(r.R3) === registro)) return true;
-  return diaExame === dia && !!registro && normalizarBusca_(r.Nome) === normalizarBusca_(c.Nome);
+  if (!registro) return false;
+  return normalizarCodigo_(r.Registro_AC) === registro || normalizarCodigo_(r.R3) === registro ||
+    (proximo && normalizarBusca_(r.Nome) === normalizarBusca_(c.Nome));
 }
 
 /** Convocados que ainda não fizeram os dois exames, do mais recente para o mais antigo. */

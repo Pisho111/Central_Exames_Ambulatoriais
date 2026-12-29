@@ -690,13 +690,23 @@ teste('convocados: saem da lista só com os dois exames feitos depois do bloquei
   igual(falta(), [['0000002', ['ETILOMETRO', 'TOXICOLOGICO']], ['0000001', ['ETILOMETRO', 'TOXICOLOGICO']]]);
   const emp = Object.assign(EMP(1), { r3: '0000001' });
   const eti = (n, x) => { const r = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, n, Object.assign({ empregado: emp, data: '29/12/2026' }, x))); emp.id = r.empregado.id; return r; };
-  eti(1, { hora: '07:00' }); igual(falta()[1][1].length, 2, 'exame anterior ao bloqueio não conta');
+  eti(1, { hora: '07:11' }); igual(falta()[1][1].length, 2, 'mais de 1 hora antes do bloqueio não conta');
   const e = eti(2, { hora: '08:40' }); igual(falta()[1], ['0000001', ['TOXICOLOGICO']]);
   a.ok('api_salvarExame', 'TOXICOLOGICO', { empregado: emp, tecnicoId: a.tec, motivo: 'Sorteio', data: '29/12/2026', hora: '08:45', resultado: 'Apto', chave: 'chave-toxicologico-001',
     campos: { temperatura: '35,0', resultadoUrina: 'negativo', medicamento1: '', medicamento2: '', medicamento3: '', positivoPara: '', observacao: '' } });
   igual(falta().map(x => x[0]), ['0000002']);
   igual(a.ok('api_pendencias').convocados.length, 1);
   a.ok('api_cancelarExame', e.id, 'Lançado por engano', ''); igual(falta()[1], ['0000001', ['ETILOMETRO']], 'exame cancelado volta a faltar');
+});
+teste('convocados: exame feito até 1 hora antes do bloqueio já conta, também na virada do dia', () => {
+  const a = novoApp(), l = novoLeitor(a); a.passar(19 * 24 * HORA);
+  ['ETILOMETRO', 'TOXICOLOGICO'].forEach((t, i) => a.ok('api_salvarExame', t, ETI(a, i, { empregado: Object.assign(EMP(1), { r3: '0000001', id: i ? 'EMP000001' : '' }), data: '29/12/2026', hora: '07:12',
+    campos: i ? { temperatura: '35,0', resultadoUrina: 'negativo', medicamento1: '', medicamento2: '', medicamento3: '', positivoPara: '', observacao: '' } : ETI(a, 1).campos })));
+  l.chegar(TEXTO(PESSOA(1))); l.c.verificarEmails(); // e-mail chega depois dos exames
+  igual([l.linhas().length, a.ok('api_convocados')], [1, []]);
+  const at = (d, h, x) => a.c.exameAtendeConvocacao_(Object.assign({ Data_Exame: d, Hora_Exame: h, Registro_AC: 'X', R3: '1', Nome: 'Zé da Silva' }, x), { Data: '29/12/2026', Hora: '00:30', Registro: '1', Nome: 'ZE DA SILVA' });
+  igual([at('28/12/2026', '23:30'), at('28/12/2026', '23:29'), at('30/12/2026', '09:00')], [true, false, true]);
+  igual([at('29/12/2026', '09:00', { R3: '2' }), at('30/12/2026', '09:00', { R3: '2' }), at('29/12/2026', '')], [true, false, true]);
 });
 teste('convocados: excluir e desfazer, com autor e sem apagar a linha', () => {
   const a = novoApp(), l = novoLeitor(a); l.chegar(TEXTO(PESSOA(1))); l.c.verificarEmails();

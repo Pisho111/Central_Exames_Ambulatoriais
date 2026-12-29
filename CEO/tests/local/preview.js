@@ -56,6 +56,7 @@ function semear(S, gas) {
   var conv = gas.outras['CEO - Convocados'].getSheetByName('Convocados');
   SIM_CONVOCAR = function (n) { conv.appendRow(['TST-' + n, 'CONVOCADO FICTÍCIO ' + n, '000000' + n, 'EMPRESA FICTÍCIA', 'ABC', n === 3 ? 'VISITANTE' : 'EMPREGADO', dia(n === 3 ? -1 : 0), '0' + (5 + n) + ':12', 'PORTARIA', new Date(), 'PENDENTE', '', '']); };
   [1, 2, 3].forEach(SIM_CONVOCAR);
+  conv.appendRow(['TST-C', 'Empregado Fictício 8', 'TST-R3-8', 'EMPRESA', 'ABC', 'EMPREGADO', dia(0), '00:05', '', new Date(), 'PENDENTE', '', '']);
   for (var i = 0; i < 9; i++) {
     var emp = { nome: 'Empregado Fictício ' + (i + 1), registroAC: 'TST-AC-' + (i + 1), r3: 'TST-R3-' + (i + 1), dataNascimento: '01/01/1990', empresa: empresas[i % 3], contato: '' };
     var data = dia(-(i % 3) * 9), base = { empregado: emp, tecnicoId: t[i % 2], data: data };

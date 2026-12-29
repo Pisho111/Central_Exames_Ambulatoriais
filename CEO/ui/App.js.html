@@ -439,6 +439,15 @@ function componenteEmpregado() {
     faixa.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-fantasma', text: 'Limpar', onclick: novo }));
     faixa.classList.remove('oculto');
   }
+  /** Dados de quem ainda não tem cadastro (convocado): preenche o que se sabe e explica o que falta. */
+  function sugerir(p, aviso) {
+    novo();
+    Object.keys(p).forEach(function (k) { campos[k].value = p[k] || ''; });
+    campos.empresa.dispatchEvent(new Event('change'));
+    limpar(faixa).appendChild(icone('alert', 16));
+    faixa.appendChild(el('span', { text: aviso }));
+    faixa.classList.remove('oculto');
+  }
   function novo() {
     estado.id = ''; estado.original = null;
     Object.keys(campos).forEach(function (k) { campos[k].value = ''; });
@@ -465,7 +474,8 @@ function componenteEmpregado() {
       Object.keys(campos).forEach(function (k) { v[k] = campos[k].value.trim(); });
       return v;
     },
-    preencher: selecionar
+    preencher: selecionar,
+    sugerir: sugerir
   };
 }
 
@@ -511,7 +521,8 @@ function aoSairDoFormulario(continuar) {
 function moduloPorId(id) { return Estado.modulos.filter(function (m) { return m.id === id; })[0]; }
 
 /**
- * preservar (opcional): { tecnicoId, empregado, data, motivo, anterior, correcao }.
+ * preservar (opcional): { tecnicoId, empregado, sugestao, data, motivo, anterior, correcao, convocado }.
+ * `convocado`: atendimento aberto pela lista de convocados; no fim, volta para ela.
  * `correcao` é o exame já gravado que está sendo corrigido (api_obterExame).
  * `anterior` é o exame complementar já salvo na sequência Toxicológico ↔ Etilômetro.
  */
@@ -525,13 +536,13 @@ function abrirFormulario(idModulo, preservar) {
   if (!modulo || !def) { avisar('Formulário não disponível.', 'erro'); return; }
   var tela = el('div');
   limpar($('#view-formulario')).appendChild(tela);
-  var ctx = { modulo: modulo, opcoes: modulo.opcoes || {}, raiz: tela, tecnicoId: preservar.tecnicoId, anterior: preservar.anterior || null, correcao: correcao, chave: novaChave(), alterado: false };
+  var ctx = { modulo: modulo, opcoes: modulo.opcoes || {}, raiz: tela, tecnicoId: preservar.tecnicoId, anterior: preservar.anterior || null, convocado: !!preservar.convocado, correcao: correcao, chave: novaChave(), alterado: false };
 
   var cab = el('div', { class: 'form-cabecalho' }, [
     el('div', { class: 'icone-tipo', style: { background: COR_MODULO[modulo.id] } }, [icone(ICONE_MODULO[modulo.id], 22)]),
     el('div', {}, [el('h2', { style: { margin: 0, fontSize: '19px' }, text: modulo.nome }), el('div', { class: 'ajuda', text: modulo.descricao })]),
     el('div', { style: { flex: 1 } }),
-    el('button', { class: 'btn btn-fantasma', type: 'button', onclick: function () { navegar(correcao ? 'historico' : 'novo'); } }, [icone('x', 16), correcao ? 'Voltar sem corrigir' : 'Cancelar'])
+    el('button', { class: 'btn btn-fantasma', type: 'button', onclick: function () { navegar(correcao ? 'historico' : ctx.convocado ? 'pendencias' : 'novo'); } }, [icone('x', 16), correcao ? 'Voltar sem corrigir' : 'Cancelar'])
   ]);
   var resumoErros = el('div', { class: 'resumo-erros oculto', role: 'alert' });
   tela.appendChild(cab);
@@ -594,6 +605,7 @@ function abrirFormulario(idModulo, preservar) {
     el('div', { class: 'linha-flex' }, ctx.botoes)
   ]));
   if (preservar.empregado) ctx.empregado.preencher(preservar.empregado);
+  else if (preservar.sugestao) ctx.empregado.sugerir(preservar.sugestao.dados, preservar.sugestao.aviso);
   if (preservar.data && ctx.inData) ctx.inData.value = preservar.data;
   if (preservar.motivo) $$('input[name="motivo"]', tela).forEach(function (r) { r.checked = r.value === preservar.motivo; });
   if (correcao) {
@@ -743,7 +755,7 @@ function concluirExame(ctx, r, payload, irParaPar) {
   var outro = ctx.correcao ? null : ctx.anterior || r.par || null;
   var continuar = ctx.modulo.par && !outro && !ctx.correcao ? function () {
     abrirFormulario(ctx.modulo.par, {
-      tecnicoId: payload.tecnicoId, empregado: r.empregado, data: payload.data, motivo: payload.motivo, anterior: salvo
+      tecnicoId: payload.tecnicoId, empregado: r.empregado, data: payload.data, motivo: payload.motivo, anterior: salvo, convocado: ctx.convocado
     });
   } : null;
   if (irParaPar && continuar) {
@@ -788,6 +800,7 @@ function mostrarSucesso(ctx, exames, payload, continuar) {
   if (continuar) {
     botoes.appendChild(el('button', { class: 'btn btn-primario', type: 'button', onclick: continuar }, [icone('arrow', 16), 'Fazer o ' + moduloPorId(ctx.modulo.par).nomeCurto + ' deste empregado']));
   }
+  if (ctx.convocado) botoes.appendChild(el('button', { class: 'btn', type: 'button', onclick: function () { navegar('pendencias'); } }, [icone('clock', 16), 'Voltar aos convocados']));
   botoes.appendChild(el('button', { class: 'btn', type: 'button', onclick: function () { navegar('novo'); } }, [icone('plus', 16), 'Exame de outro empregado']));
 
   tela.appendChild(el('div', { class: 'card sucesso' }, [
@@ -936,6 +949,24 @@ function atualizarConvocados() {
     if (novos.length === 1) avisar('Novo convocado: ' + novos[0].nome, 'ok');
     else if (novos.length) avisar(novos.length + ' novos convocados.', 'ok');
   }).catch(function () {});
+}
+/** Abre o exame com os dados do convocado: do cadastro, se já existir, ou do e-mail. */
+function atenderConvocado(c, tipo, botao) {
+  botao.disabled = true;
+  var cod = soCodigo(c.registro);
+  api('api_buscarEmpregados', c.registro).then(function (lista) {
+    var achado = lista.filter(function (e) { return soCodigo(e.registroAC) === cod || soCodigo(e.r3) === cod; })[0];
+    if (achado) return { empregado: achado };
+    return api('api_buscarEmpregados', c.nome).then(function (outros) {
+      var igual = outros.filter(function (e) { return semAcento(e.nome) === semAcento(c.nome); })[0];
+      return { sugestao: { dados: { nome: c.nome, empresa: c.empresa, r3: c.registro }, aviso: igual
+        ? 'Há um cadastro com este mesmo nome (AC ' + igual.registroAC + ', R3 ' + igual.r3 + '). Se for a mesma pessoa, selecione-o na pesquisa acima.'
+        : 'Ainda sem cadastro. Os dados vieram do e-mail: confira e complete a data de nascimento e o Registro AC.' } };
+    });
+  }).then(function (dados) {
+    if (Estado.rota !== 'pendencias' || FormularioAtual) return; // já saiu da lista
+    abrirFormulario(tipo, Object.assign(dados, { motivo: 'Sorteio', convocado: true }));
+  }).catch(function (e) { botao.disabled = false; erroApi(e); });
 }
 function mudarConvocado(c, excluir, botao) {
   if (botao) botao.disabled = true;

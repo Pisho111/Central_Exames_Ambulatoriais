@@ -38,6 +38,9 @@ var CEO = Object.freeze({
   /** Antecedência máxima do aviso de exames a vencer. */
   DIAS_AVISO_VENCIMENTO: 90,
 
+  /** Convocados: exame feito até tantos minutos antes do bloqueio também vale (o e-mail pode atrasar). */
+  CONVOCADO_TOLERANCIA_MIN: 60,
+
   STATUS: Object.freeze({
     PDF_PENDENTE: 'PDF_PENDENTE',
     CONCLUIDO: 'CONCLUIDO',

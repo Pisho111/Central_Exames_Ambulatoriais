@@ -36,7 +36,7 @@ Empresas não têm aba própria: a lista é formada pelos nomes usados em Empreg
 - Empregados e visitantes sorteados na Revista Aleatória. As linhas são criadas pelo leitor de e-mails (`CEO_Recepcao/`), na conta da recepção, que só tem acesso a esta planilha.
 - `ID`: registro + `AAAAMMDD`, então a mesma pessoa não duplica no mesmo dia. `EMAIL-...` é um e-mail que não seguiu o modelo e precisa ser conferido.
 - `Status`: `PENDENTE` ou `EXCLUIDO` (botão Excluir). Nada é apagado.
-- A pessoa sai da lista quando há etilômetro **e** toxicológico, não cancelados, feitos depois do bloqueio, com o mesmo Registro AC ou R3 (ou o mesmo nome completo no mesmo dia).
+- A pessoa sai da lista quando há etilômetro **e** toxicológico, não cancelados, com o mesmo Registro AC ou R3 (ou o mesmo nome completo em até 24 horas). Vale o exame feito depois do bloqueio ou até 1 hora antes (`CEO.CONVOCADO_TOLERANCIA_MIN`), porque o e-mail pode chegar depois do atendimento.
 
 ## Log
 

@@ -17,7 +17,7 @@
 (function () {
   var aba = 'convocados';
   var INFO = {
-    convocados: ['Convocados da Revista Aleatória', 'Chegam sozinhos pelo e-mail do ForAcesso. Cada um sai da lista quando o etilômetro e o toxicológico forem registrados.', ['Empregado', 'Bloqueio', 'Falta fazer', '']],
+    convocados: ['Convocados da Revista Aleatória', 'Chegam sozinhos pelo e-mail do ForAcesso. Clique no exame para atender com os dados já preenchidos. Cada um sai da lista quando os dois exames forem registrados.', ['Empregado', 'Bloqueio', 'Atender', '']],
     adaptacao: ['Adaptação do empregado ao respirador', 'Avaliação depois de 7 dias de uso. Ensaios com vedação deficiente ou respirador reprovado não entram aqui.', ['Empregado', 'Data do ensaio', 'Avaliar a partir de', '']],
     medica: ['Parte médica em aberto', 'Ensaios salvos para o médico completar depois.', ['Empregado', 'Data do ensaio', 'Em aberto', '']],
     vencer: ['Exames a vencer', 'Próximos 90 dias e vencidos, pelas datas informadas na avaliação médica. Um ensaio mais novo do mesmo empregado substitui o anterior.', ['Empregado', 'Exame', 'Vence em', 'Situação']]
@@ -31,7 +31,11 @@
     return el('tr', {}, [
       el('td', { 'data-rotulo': 'Empregado' }, [el('div', { class: 'nome-cel' }, [el('b', { text: x.nome }), el('span', { text: detalhe.filter(Boolean).join(' · ') })])]),
       el('td', { 'data-rotulo': 'Bloqueio', text: (x.data === dataAtual() ? 'Hoje' : x.data) + (x.hora ? ' às ' + x.hora : '') }),
-      el('td', { 'data-rotulo': 'Falta fazer' }, [el('span', { class: 'linha-flex' }, x.falta.map(function (t) { return el('span', { class: 'pilula aviso', text: moduloPorId(t).nomeCurto }); }))]),
+      el('td', { 'data-rotulo': 'Atender' }, [el('span', { class: 'linha-flex' }, x.registro ? ['ETILOMETRO', 'TOXICOLOGICO'].map(function (t) {
+        var nome = moduloPorId(t).nomeCurto;
+        if (x.falta.indexOf(t) === -1) return el('span', { class: 'pilula ok' }, [icone('check', 12), nome + ' feito']);
+        return el('button', { class: 'btn btn-sm btn-primario', type: 'button', 'aria-label': 'Fazer ' + nome + ' de ' + x.nome, onclick: function (ev) { atenderConvocado(x, t, ev.currentTarget); } }, [icone(ICONE_MODULO[t], 15), nome]);
+      }) : 'Confira na caixa de e-mail')]),
       el('td', { class: 'acoes' }, [el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': 'Excluir ' + x.nome + ' da lista', onclick: function (ev) { mudarConvocado(x, true, ev.currentTarget); } }, [icone('x', 15), 'Excluir'])])
     ]);
   }
