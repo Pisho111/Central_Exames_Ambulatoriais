@@ -27,7 +27,7 @@ function pendencias_() {
   var exames = ordenarRecentes_(lerTodos_(ABAS.REGISTROS.nome).filter(function (r) {
     return String(r.Tipo) === modulo.id && String(r.Status) !== CEO.STATUS.CANCELADO && String(r.Teste) !== 'SIM' && detalhes[r.ID_Exame];
   }));
-  var saida = { adaptacao: [], medica: [], vencer: [] }, visto = {};
+  var saida = { adaptacao: [], medica: [], vencer: [], convocados: listarConvocados_() }, visto = {};
   exames.forEach(function (r) {
     var c = modulo.deLinhaDetalhes(detalhes[r.ID_Exame]);
     var item = {

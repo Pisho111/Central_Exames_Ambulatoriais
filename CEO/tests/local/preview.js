@@ -40,6 +40,7 @@ const gs = ['core', 'modulos'].map(d => fs.readdirSync(path.join(RAIZ, d)).filte
 const apis = Array.from(new Set(gs.match(/function api_\w+/g))).map(x => x.slice(9));
 
 /** Dados fictícios, criados pela própria API. */
+/* SIM_CONVOCAR: chega um convocado: SIM.convocar(4) */
 function semear(S, gas) {
   function ok(r) { if (!r.ok) throw new Error(JSON.stringify(r)); return r.dados; }
   ok(S.api_inicializar());
@@ -52,6 +53,9 @@ function semear(S, gas) {
     comentarios: 'Sem comentários', agentesRisco: 'poeira', horasDia: '8', diasSemana: '5', esforcoFisico: nao, aceitacao: 'APROVADO', operadorMatricula: '9' };
   var med = { medDeformidades: nao, medDoencasPulmonares: nao, medDoencasCardiovasculares: nao, medDoencasNeurologicas: nao, medAlteracoesPsiquiatricas: nao, medOutro: 'Nenhum', medEspirometria: nao,
     resultadoMedico: 'SEM_RESTRICOES', dataProximoTeste: dia(20), dataProximaEspirometria: dia(-3), cidade: 'Timóteo', dataAvaliacao: dia(-9), medicoNome: 'Dr. Teste' };
+  var conv = gas.outras['CEO - Convocados'].getSheetByName('Convocados');
+  SIM_CONVOCAR = function (n) { conv.appendRow(['TST-' + n, 'CONVOCADO FICTÍCIO ' + n, '000000' + n, 'EMPRESA FICTÍCIA', 'ABC', n === 3 ? 'VISITANTE' : 'EMPREGADO', dia(n === 3 ? -1 : 0), '0' + (5 + n) + ':12', 'PORTARIA', new Date(), 'PENDENTE', '', '']); };
+  [1, 2, 3].forEach(SIM_CONVOCAR);
   for (var i = 0; i < 9; i++) {
     var emp = { nome: 'Empregado Fictício ' + (i + 1), registroAC: 'TST-AC-' + (i + 1), r3: 'TST-R3-' + (i + 1), dataNascimento: '01/01/1990', empresa: empresas[i % 3], contato: '' };
     var data = dia(-(i % 3) * 9), base = { empregado: emp, tecnicoId: t[i % 2], data: data };
@@ -66,7 +70,7 @@ function semear(S, gas) {
 }
 /** Controles para testar pelo console: SIM.gas.falharPdf, SIM.queda = 'antes' | 'depois' (conexão cai). */
 function instalar(S, gas, raiz) {
-  var SIM = raiz.SIM = { gas: gas, S: S, queda: '', atraso: 150, chamadas: [] };
+  var SIM = raiz.SIM = { gas: gas, convocar: SIM_CONVOCAR, S: S, queda: '', atraso: 150, chamadas: [] };
   function runner(s, f) { return new Proxy({}, { get: function (_, nome) {
     if (nome === 'withSuccessHandler') return function (h) { return runner(h, f); };
     if (nome === 'withFailureHandler') return function (h) { return runner(s, h); };
@@ -102,7 +106,7 @@ const mock = '<script>' + seguro(fs.readFileSync(path.join(__dirname, 'gas_falso
   'var SERVIDOR = (function (' + ['SpreadsheetApp', 'DriveApp', 'LockService', 'CacheService', 'PropertiesService', 'Session', 'Logger', 'MimeType', 'HtmlService', 'Utilities'].join(', ') + ') {\n' + seguro(gs) +
   '\nreturn { novaExecucao: function () { acessosMemoria_ = null; }, ' + apis.map(a => a + ': ' + a).join(', ') + ' };\n})(' +
   ['SpreadsheetApp', 'DriveApp', 'LockService', 'CacheService', 'PropertiesService', 'Session', 'Logger', 'MimeType', 'HtmlService', 'Utilities'].map(n => 's.' + n).join(', ') + ');\n' +
-  semear + '\n' + instalar + '\nsemear(SERVIDOR, gas); instalar(SERVIDOR, gas, window);\n' +
+  'var SIM_CONVOCAR;\n' + semear + '\n' + instalar + '\nsemear(SERVIDOR, gas); instalar(SERVIDOR, gas, window);\n' +
   'if (/papel=tecnico/.test(location.search)) gas.email = "tecnicos.teste@aperam.com";\n})();</script>';
 fs.writeFileSync(path.join(SAIDA, 'biblioteca.js'), 'window.PDFLIB_B64=' + JSON.stringify(ler('assets/PdfLib')) + ';');
 

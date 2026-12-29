@@ -178,11 +178,13 @@ var ICONE_MODULO = { PD4503: 'shield', TOXICOLOGICO: 'flask', ETILOMETRO: 'wind'
 var COR_MODULO = { PD4503: 'var(--ved)', TOXICOLOGICO: 'var(--tox)', ETILOMETRO: 'var(--etil)' };
 
 /* ---------- Avisos e modal ---------- */
-function avisar(msg, tipo) {
-  var a = el('div', { class: 'aviso ' + (tipo || ''), role: 'status', text: msg });
+/** `acao` opcional: { texto, fn } mostra um botão no aviso, que fica mais tempo na tela. */
+function avisar(msg, tipo, acao) {
+  var a = el('div', { class: 'aviso ' + (tipo || ''), role: 'status', text: msg }), tempo = acao ? 9000 : 4200;
+  if (acao) a.appendChild(el('button', { class: 'aviso-acao', type: 'button', text: acao.texto, onclick: function () { a.remove(); acao.fn(); } }));
   $('#avisos').appendChild(a);
-  setTimeout(function () { a.style.opacity = '0'; a.style.transition = 'opacity .3s'; }, 4200);
-  setTimeout(function () { a.remove(); }, 4600);
+  setTimeout(function () { a.style.opacity = '0'; a.style.transition = 'opacity .3s'; }, tempo);
+  setTimeout(function () { a.remove(); }, tempo + 400);
 }
 function erroApi(e) { avisar((e && e.erro) || 'Ocorreu um erro inesperado.', 'erro'); }
 
@@ -907,21 +909,53 @@ function dadosMudaram() {
   carregarPendencias();
 }
 function carregarPendencias() {
-  return api('api_pendencias').then(function (p) {
-    Estado.pendencias = p;
-    var n = contarPendencias(p).total, b = $('#navPendencias');
-    b.textContent = n; b.classList.toggle('oculto', !n);
-    ['inicio', 'pendencias'].forEach(function (t) { if (Telas[t] && Telas[t].pendencias) Telas[t].pendencias(p); });
+  return api('api_pendencias').then(mostrarPendencias).catch(function () {});
+}
+function mostrarPendencias(p) {
+  Estado.pendencias = p;
+  var n = contarPendencias(p).total, b = $('#navPendencias');
+  b.textContent = n; b.classList.toggle('oculto', !n);
+  ['inicio', 'pendencias'].forEach(function (t) { if (Telas[t] && Telas[t].pendencias) Telas[t].pendencias(p); });
+}
+
+/* ---------- Convocados da Revista Aleatória: a tela se atualiza sozinha ---------- */
+var ATUALIZAR_CONVOCADOS_MS = 30000;
+var mudancasConvocados = 0;
+function mostrarConvocados(lista) {
+  if (Estado.pendencias) mostrarPendencias(Object.assign({}, Estado.pendencias, { convocados: lista }));
+}
+function atualizarConvocados() {
+  if (!Estado.usuario || !Estado.pendencias || document.hidden) return;
+  var mudancas = mudancasConvocados;
+  api('api_convocados').then(function (lista) {
+    if (mudancas !== mudancasConvocados || !Estado.pendencias) return; // alguém excluiu ou desfez enquanto consultava
+    var antes = {};
+    Estado.pendencias.convocados.forEach(function (c) { antes[c.id] = true; });
+    var novos = lista.filter(function (c) { return !antes[c.id]; });
+    mostrarConvocados(lista);
+    if (novos.length === 1) avisar('Novo convocado: ' + novos[0].nome, 'ok');
+    else if (novos.length) avisar(novos.length + ' novos convocados.', 'ok');
   }).catch(function () {});
 }
-/** Contam: adaptação já no prazo, parte médica em aberto e vencimentos em até 30 dias. */
+function mudarConvocado(c, excluir, botao) {
+  if (botao) botao.disabled = true;
+  mudancasConvocados++;
+  api(excluir ? 'api_excluirConvocado' : 'api_restaurarConvocado', c.id, autorId()).then(function (lista) {
+    mudancasConvocados++;
+    mostrarConvocados(lista);
+    if (excluir) avisar(c.nome + ' saiu da lista.', '', { texto: 'Desfazer', fn: function () { mudarConvocado(c, false); } });
+    else avisar(c.nome + ' voltou para a lista.', 'ok');
+  }).catch(function (e) { if (botao) botao.disabled = false; erroApi(e); });
+}
+/** Contam: convocados, adaptação já no prazo, parte médica em aberto e vencimentos em até 30 dias. */
 function contarPendencias(p) {
   var c = {
     adaptacao: p.adaptacao.filter(function (x) { return x.dias <= 0; }).length,
     medica: p.medica.length,
+    convocados: p.convocados.length,
     vencer: p.vencer.filter(function (x) { return x.dias <= 30; }).length
   };
-  c.total = c.adaptacao + c.medica + c.vencer;
+  c.total = c.convocados + c.adaptacao + c.medica + c.vencer;
   return c;
 }
 
@@ -930,7 +964,7 @@ var TITULOS = {
   inicio: ['Início', 'Visão geral dos exames'],
   novo: ['Novo exame', 'Escolha o tipo de exame'],
   historico: ['Histórico', 'Todos os exames registrados'],
-  pendencias: ['Pendências', 'O que falta completar e o que está para vencer'],
+  pendencias: ['Pendências', 'Convocados, o que falta completar e o que está para vencer'],
   cadastros: ['Cadastros', 'Técnicos, empregados, empresas e acessos']
 };
 function mostrarTela(nome, titulo, subtitulo) {
@@ -996,6 +1030,8 @@ function iniciar() {
     carregarEmpresas();
     carregarIndice();
     mostrarIdentificacao();
+    setInterval(atualizarConvocados, ATUALIZAR_CONVOCADOS_MS);
+    document.addEventListener('visibilitychange', atualizarConvocados);
   }).catch(function (e) { falhaIdentificacao((e && e.erro) || 'Não foi possível iniciar a aplicação.'); });
 }
 window.addEventListener('load', iniciar);

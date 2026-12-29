@@ -76,6 +76,7 @@ function configurarPlanilha_() {
 
     semearEmpresas_();
     semearAcessos_();
+    configurarConvocados_();
     if (!relatorio.divergencias.length) PropertiesService.getScriptProperties().setProperty('ESTRUTURA', CEO.ESTRUTURA);
 
     registrarLog_('CONFIGURAR_PLANILHA', 'Planilha', '', JSON.stringify(relatorio));

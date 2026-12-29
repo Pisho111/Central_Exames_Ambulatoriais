@@ -10,9 +10,9 @@
 var CEO = Object.freeze({
   NOME_APP: 'CEO — Centro de Exames Ocupacionais',
   SIGLA: 'CEO',
-  VERSAO: '1.2.0',
+  VERSAO: '1.3.0',
   /** Muda quando há abas ou colunas novas: a planilha é ajustada na próxima abertura. */
-  ESTRUTURA: '2',
+  ESTRUTURA: '3',
   DOMINIO_EMAIL: 'aperam.com',
   FUSO: 'America/Sao_Paulo',
 
@@ -91,6 +91,13 @@ var ABAS = Object.freeze({
     nome: 'Alteracoes',
     cabecalhos: ['Data_Hora', 'ID_Exame', 'Acao', 'Motivo', 'Autor', 'Usuario', 'Revisao', 'PDF_Anterior_ID', 'Dados_Anteriores', 'Chave_Envio'],
     texto: ['ID_Exame', 'Motivo', 'Autor', 'PDF_Anterior_ID', 'Dados_Anteriores', 'Chave_Envio']
+  },
+  /** Fica na planilha "CEO - Convocados" (propriedade CONVOCADOS_ID), não na CEA. Ver core/Convocados.gs. */
+  CONVOCADOS: {
+    nome: 'Convocados',
+    cabecalhos: ['ID', 'Nome', 'Registro', 'Empresa', 'Area', 'Tipo_Pessoa', 'Data', 'Hora', 'Equipamento',
+                 'Recebido_Em', 'Status', 'Alterado_Em', 'Alterado_Por'],
+    texto: ['ID', 'Nome', 'Registro', 'Empresa', 'Area', 'Data', 'Hora', 'Equipamento']
   },
   LOG: {
     nome: 'Log',

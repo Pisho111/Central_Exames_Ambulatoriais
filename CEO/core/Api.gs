@@ -142,6 +142,23 @@ function api_pendencias() {
   return executarApi_('pendencias', function () { return pendencias_(); });
 }
 
+/** Só os convocados: consulta leve, repetida pela tela para mostrar quem acabou de chegar. */
+function api_convocados() {
+  return executarApi_('convocados', function () { return listarConvocados_(); });
+}
+
+function api_excluirConvocado(id, autorId) {
+  return executarApi_('excluirConvocado', function () {
+    return comLock_(function () { return mudarConvocado_(limparTexto_(id), true, autorId); });
+  });
+}
+
+function api_restaurarConvocado(id, autorId) {
+  return executarApi_('restaurarConvocado', function () {
+    return comLock_(function () { return mudarConvocado_(limparTexto_(id), false, autorId); });
+  });
+}
+
 /** Biblioteca que junta dois PDFs (assets/PdfLib.html, em base64). Só é enviada quando usada. */
 function api_bibliotecaPdf() {
   return executarApi_('bibliotecaPdf', function () { return HtmlService.createHtmlOutputFromFile('assets/PdfLib').getContent(); });

@@ -216,11 +216,12 @@
     cartao.classList.toggle('oculto', !c || !c.total);
     if (!c || !c.total) return;
     var partes = [];
+    if (c.convocados) partes.push(c.convocados + (c.convocados === 1 ? ' convocado' : ' convocados'));
     if (c.adaptacao) partes.push(c.adaptacao + ' de adaptação');
     if (c.medica) partes.push(c.medica + ' de parte médica');
     if (c.vencer) partes.push(c.vencer + ' a vencer');
     cartao.appendChild(el('div', { class: 'linha-flex', style: { justifyContent: 'space-between' } }, [
-      el('div', {}, [el('h2', { text: 'Ensaios de vedação com pendência' }), el('span', { class: 'ajuda', text: partes.join(', ') })]),
+      el('div', {}, [el('h2', { text: 'Pendências' }), el('span', { class: 'ajuda', text: partes.join(', ') })]),
       el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { navegar('pendencias'); } }, ['Ver pendências', icone('arrow', 14)])
     ]));
   }

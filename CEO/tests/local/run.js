@@ -407,7 +407,7 @@ function novoApp() {
     gas, c, passar: ms => { t += ms; },
     /** Chama a API como o navegador faria (a resposta precisa ser serializável). */
     api(nome, ...args) {
-      c.acessosMemoria_ = null; c.planilhaCache_ = null; // cada chamada é uma execução nova
+      c.acessosMemoria_ = null; c.planilhaCache_ = null; c.planilhaConvocadosCache_ = null; // cada chamada é uma execução nova
       const r = c[nome](...JSON.parse(JSON.stringify(args)));
       if (JSON.stringify(r).length && /\[object Date\]/.test(JSON.stringify(r, (k, v) => v))) throw new Error('Date na resposta');
       return JSON.parse(JSON.stringify(r));
@@ -623,6 +623,89 @@ teste('painel do técnico: exames de hoje e pendentes, sem examinador nem result
   a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1)); a.gas.falharPdf = true; a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 2, { data: '09/12/2026' }));
   const d = a.como(CONTA).ok('api_dashboard', {});
   igual([d.hoje.length, d.pendentes.length], [1, 1]); verdade(!/Técnico A|Apto/.test(JSON.stringify(d)));
+});
+
+/* ---------- 7. Convocados da Revista Aleatória ---------- */
+console.log('\n7. Convocados (leitor de e-mails e lista)');
+const TEXTO = (quem, hora) => 'Equipe da Saúde Ocupacional,\r\no ' + quem + ' foi selecionado na Revista Aleatoria de hoje (29/12/2026) e teve seu acesso bloqueado as ' + (hora || '08:12') +
+  ' no equipamento A02-PORTARIA 2-CANCELA.\r\n\r\nO empregado deverá comparecer na Saúde Ocupacional nos próximos 30 minutos.';
+const PESSOA = n => 'empregado PESSOA FICTICIA ' + n + ' (Registro: 000000' + n + ' - Área: ABC) da empresa EMPRESA S.A. TESTE';
+/** Leitor com uma caixa de entrada simulada, gravando na planilha de convocados do app `a`. */
+function novoLeitor(a) {
+  const caixa = [], ss = a.gas.outras['CEO - Convocados'];
+  const c = Object.assign({ console, gatilhos: [] }, a.gas.servicos, {
+    Gmail: { Users: { Messages: { list: () => ({ messages: caixa.map(m => ({ id: m.id })).reverse() }), get: (eu, id) => caixa.filter(m => m.id === id)[0] } } },
+    Utilities: Object.assign({}, a.gas.servicos.Utilities, { newBlob: b => ({ getDataAsString: () => Buffer.from(b).toString('utf8') }), base64DecodeWebSafe: t => Buffer.from(t, 'base64') }),
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in c.props ? c.props[k] : null), setProperty: (k, v) => { c.props[k] = v; } }) },
+    props: { PLANILHA_ID: 'CEO - Convocados' }
+  });
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(path.join(RAIZ, '..', 'CEO_Recepcao', 'Leitor.gs'), 'utf8'), c, { filename: 'Leitor.gs' });
+  return {
+    c, linhas: () => a.gas.linhas('Convocados', ss),
+    chegar(texto, x) {
+      x = x || {};
+      caixa.push({ id: 'm' + (caixa.length + 1), internalDate: String(new Date(2026, 11, 29, 9, 30).getTime()), payload: { mimeType: 'multipart/alternative',
+        headers: [{ name: 'From', value: x.de || 'ForAcesso - Controle de Acesso <no-reply@aperam.com>' }, { name: 'Subject', value: x.assunto || 'ForAcesso - Bloqueio por Revista Aleatoria' }],
+        parts: [{ mimeType: x.tipo || 'text/plain', body: { data: [...Buffer.from(texto)] } }] } });
+    }
+  };
+}
+teste('leitor: extrai empregado e visitante, em texto ou HTML', () => {
+  const l = novoLeitor(novoApp()).c;
+  igual(l.lerTexto_(TEXTO(PESSOA(1))), { id: '0000001-20261229', nome: 'PESSOA FICTICIA 1', registro: '0000001', area: 'ABC', empresa: 'EMPRESA S.A. TESTE', tipo: 'EMPREGADO',
+    data: '29/12/2026', hora: '08:12', equipamento: 'A02-PORTARIA 2-CANCELA', chaveDia: 20261229 });
+  const v = l.lerTexto_(TEXTO('visitante FULANO TESTE (123456789) da empresa AUTOMAÇÃO TESTE'));
+  igual([v.tipo, v.registro, v.empresa], ['VISITANTE', '123456789', 'AUTOMAÇÃO TESTE']);
+  const h = l.textoDaParte_({ mimeType: 'text/html', body: { data: [...Buffer.from('<style>p{}</style><p>' + TEXTO(PESSOA(2)).replace('Área', '&Aacute;rea') + '</p>')] } });
+  igual(l.lerTexto_(h).nome, 'PESSOA FICTICIA 2');
+  igual(l.lerTexto_('Outro texto qualquer'), null);
+});
+teste('leitor: ignora outros e-mails, não duplica e mostra o que não reconheceu', () => {
+  const a = novoApp(), l = novoLeitor(a);
+  l.chegar(TEXTO(PESSOA(1))); l.chegar(TEXTO(PESSOA(1), '08:20')); l.chegar(TEXTO(PESSOA(2)), { tipo: 'text/html' });
+  l.chegar(TEXTO(PESSOA(3)), { de: 'Fulano <fulano@exemplo.com>' }); l.chegar(TEXTO(PESSOA(4)), { de: '"no-reply@aperam.com" <golpe@exemplo.com>' });
+  l.chegar(TEXTO(PESSOA(5)), { assunto: 'RES: ForAcesso - Bloqueio por Revista Aleatoria' });
+  l.chegar(TEXTO(PESSOA(6)).replace('29/12/2026', '28/12/2026')); // antes do início combinado
+  l.c.verificarEmails(); l.c.verificarEmails();
+  igual(l.linhas().map(x => [x.ID, x.Registro, x.Hora, x.Status]), [['0000001-20261229', '0000001', '08:12', 'PENDENTE'], ['0000002-20261229', '0000002', '08:12', 'PENDENTE']]);
+  l.chegar('Modelo novo de mensagem'); l.c.props.VISTOS = '[]'; l.c.verificarEmails();
+  igual(l.linhas().map(x => x.ID), ['0000001-20261229', '0000002-20261229', 'EMAIL-m8']);
+});
+teste('leitor: falha ao gravar não perde o e-mail', () => {
+  const l = novoLeitor(novoApp()); l.chegar(TEXTO(PESSOA(1)));
+  const abrir = l.c.SpreadsheetApp; l.c.SpreadsheetApp = { openById() { throw new Error('fora do ar'); } };
+  let caiu = false; try { l.c.verificarEmails(); } catch (e) { caiu = true; }
+  verdade(caiu); l.c.SpreadsheetApp = abrir; l.c.verificarEmails(); igual(l.linhas().length, 1);
+});
+teste('convocados: só a recepção ganha acesso, e só à planilha separada', () => {
+  const a = novoApp();
+  igual(a.gas.outras['CEO - Convocados'].editores, ['caixa.recepcao@aperam.com']); igual(a.gas.aba('Convocados'), null);
+  a.ok('api_inicializar'); igual(Object.keys(a.gas.outras).length, 1, 'cria uma vez só');
+});
+teste('convocados: saem da lista só com os dois exames feitos depois do bloqueio', () => {
+  const a = novoApp(), l = novoLeitor(a); a.passar(19 * 24 * HORA); // 29/12/2026
+  l.chegar(TEXTO(PESSOA(1))); l.chegar(TEXTO(PESSOA(2), '08:30')); l.c.verificarEmails();
+  const falta = () => a.ok('api_convocados').map(x => [x.registro, x.falta]);
+  igual(falta(), [['0000002', ['ETILOMETRO', 'TOXICOLOGICO']], ['0000001', ['ETILOMETRO', 'TOXICOLOGICO']]]);
+  const emp = Object.assign(EMP(1), { r3: '0000001' });
+  const eti = (n, x) => { const r = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, n, Object.assign({ empregado: emp, data: '29/12/2026' }, x))); emp.id = r.empregado.id; return r; };
+  eti(1, { hora: '07:00' }); igual(falta()[1][1].length, 2, 'exame anterior ao bloqueio não conta');
+  const e = eti(2, { hora: '08:40' }); igual(falta()[1], ['0000001', ['TOXICOLOGICO']]);
+  a.ok('api_salvarExame', 'TOXICOLOGICO', { empregado: emp, tecnicoId: a.tec, motivo: 'Sorteio', data: '29/12/2026', hora: '08:45', resultado: 'Apto', chave: 'chave-toxicologico-001',
+    campos: { temperatura: '35,0', resultadoUrina: 'negativo', medicamento1: '', medicamento2: '', medicamento3: '', positivoPara: '', observacao: '' } });
+  igual(falta().map(x => x[0]), ['0000002']);
+  igual(a.ok('api_pendencias').convocados.length, 1);
+  a.ok('api_cancelarExame', e.id, 'Lançado por engano', ''); igual(falta()[1], ['0000001', ['ETILOMETRO']], 'exame cancelado volta a faltar');
+});
+teste('convocados: excluir e desfazer, com autor e sem apagar a linha', () => {
+  const a = novoApp(), l = novoLeitor(a); l.chegar(TEXTO(PESSOA(1))); l.c.verificarEmails();
+  a.como(CONTA); a.erro('api_excluirConvocado', '0000001-20261229', ''); // técnico precisa estar identificado
+  igual(a.ok('api_excluirConvocado', '0000001-20261229', a.tec), []);
+  igual([l.linhas()[0].Status, l.linhas()[0].Alterado_Por], ['EXCLUIDO', 'TESTE Técnico A (' + a.tec + ')']);
+  l.c.props.VISTOS = '[]'; l.c.verificarEmails(); igual(a.ok('api_convocados'), [], 'o mesmo e-mail não traz de volta');
+  igual(a.ok('api_restaurarConvocado', '0000001-20261229', a.tec).length, 1);
+  a.erro('api_excluirConvocado', 'nao-existe', a.tec);
 });
 
 console.log('\nResultado: ' + ok + ' passaram, ' + falhas + ' falharam.\n');

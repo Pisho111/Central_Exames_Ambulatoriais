@@ -26,7 +26,8 @@ function comLock_(fn) {
 
 /** Retorna a aba pelo nome; erro amigável se ainda não foi configurada. */
 function aba_(nome) {
-  var sh = planilha_().getSheetByName(nome);
+  var ss = nome === ABAS.CONVOCADOS.nome ? planilhaConvocados_() : planilha_();
+  var sh = ss && ss.getSheetByName(nome);
   if (!sh) throw new ErroNegocio_('A aba "' + nome + '" não existe. Execute a configuração inicial (configurarPlanilha).');
   return sh;
 }

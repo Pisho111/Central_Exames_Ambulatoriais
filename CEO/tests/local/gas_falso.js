@@ -38,8 +38,9 @@
             vs.forEach(function (x, i) { var L = s.cel[l - 1 + i] = s.cel[l - 1 + i] || []; x.forEach(function (v, j) { for (var k = L.length; k < c - 1 + j; k++) L[k] = ''; L[c - 1 + j] = converter(v, s.fmt[c + j]); }); });
             return r;
           },
+          setNumberFormats: function (fs) { fs[0].forEach(function (f, j) { s.fmt[c + j] = f === '@'; }); return r; },
           setNumberFormat: function (f) { for (var j = 0; j < nc; j++) s.fmt[c + j] = f === '@'; return r; },
-          getNumberFormats: function () { return [new Array(nc).fill('')]; }, setNumberFormats: function () { return r; },
+          getNumberFormats: function () { return [new Array(nc).fill('')]; },
           getFormula: function () { return ''; },
           setFontWeight: function () { return r; }, setBackground: function () { return r; }, setFontColor: function () { return r; },
           protect: function () { return { setDescription: function () {}, setWarningOnly: function () {} }; }
@@ -47,12 +48,17 @@
         return r;
       }
     };
+    function novaPlanilha(id) {
     var abas = [];
-    var ss = {
+    return {
+      getId: function () { return id; }, editores: [], addEditor: function (e) { this.editores.push(e); },
       getSheetByName: function (n) { return abas.filter(function (a) { return a.nome === n; })[0] || null; },
       insertSheet: function (n) { var a = new Aba(n); abas.push(a); return a; },
       getSheets: function () { return abas.slice(); }
     };
+    }
+    var ss = novaPlanilha('CEA'), outras = {};
+    g.outras = outras;
     g.aba = ss.getSheetByName;
 
     /* ----- Drive ----- */
@@ -79,7 +85,7 @@
     var props = {}, cache = {}, preso = false;
     g.props = props; g.cache = cache;
     g.servicos = {
-      SpreadsheetApp: { openById: function () { return ss; }, flush: function () {} },
+      SpreadsheetApp: { openById: function (id) { return outras[id] || ss; }, create: function (n) { return outras[n] = novaPlanilha(n); }, flush: function () {} },
       DriveApp: { getFolderById: function () { return raizDrive; }, getFileById: function (id) { if (!arquivos[id]) throw new Error('arquivo inexistente'); return arquivos[id]; } },
       LockService: { getScriptLock: function () { return { tryLock: function () { if (preso) return false; preso = true; return true; }, releaseLock: function () { preso = false; } }; } },
       CacheService: { getScriptCache: function () { return {
@@ -107,7 +113,7 @@
       }
     };
     /** Linhas de uma aba como objetos (para conferir nos testes). */
-    g.linhas = function (n) { var a = ss.getSheetByName(n), c = a.cel[0]; return a.cel.slice(1).filter(Boolean).map(function (l) { var o = {}; c.forEach(function (k, i) { o[k] = l[i] === undefined ? '' : l[i]; }); return o; }); };
+    g.linhas = function (n, planilha) { var a = (planilha || ss).getSheetByName(n), c = a.cel[0]; return a.cel.slice(1).filter(Boolean).map(function (l) { var o = {}; c.forEach(function (k, i) { o[k] = l[i] === undefined ? '' : l[i]; }); return o; }); };
     return g;
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = criarGasFalso;

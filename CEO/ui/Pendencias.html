@@ -1,6 +1,7 @@
 <section class="view oculto" id="view-pendencias">
   <div class="abas" id="penAbas" role="tablist">
-    <button class="ativo" data-aba="adaptacao" role="tab">Adaptação de 7 dias <em class="contagem"></em></button>
+    <button class="ativo" data-aba="convocados" role="tab">Convocados <em class="contagem"></em></button>
+    <button data-aba="adaptacao" role="tab">Adaptação de 7 dias <em class="contagem"></em></button>
     <button data-aba="medica" role="tab">Parte médica <em class="contagem"></em></button>
     <button data-aba="vencer" role="tab">Exames a vencer <em class="contagem"></em></button>
   </div>
@@ -12,10 +13,11 @@
 </section>
 
 <script>
-/* ui/Pendencias — o que falta nos ensaios de vedação e o que está para vencer. */
+/* ui/Pendencias — convocados da Revista Aleatória, o que falta nos ensaios de vedação e o que está para vencer. */
 (function () {
-  var aba = 'adaptacao';
+  var aba = 'convocados';
   var INFO = {
+    convocados: ['Convocados da Revista Aleatória', 'Chegam sozinhos pelo e-mail do ForAcesso. Cada um sai da lista quando o etilômetro e o toxicológico forem registrados.', ['Empregado', 'Bloqueio', 'Falta fazer', '']],
     adaptacao: ['Adaptação do empregado ao respirador', 'Avaliação depois de 7 dias de uso. Ensaios com vedação deficiente ou respirador reprovado não entram aqui.', ['Empregado', 'Data do ensaio', 'Avaliar a partir de', '']],
     medica: ['Parte médica em aberto', 'Ensaios salvos para o médico completar depois.', ['Empregado', 'Data do ensaio', 'Em aberto', '']],
     vencer: ['Exames a vencer', 'Próximos 90 dias e vencidos, pelas datas informadas na avaliação médica. Um ensaio mais novo do mesmo empregado substitui o anterior.', ['Empregado', 'Exame', 'Vence em', 'Situação']]
@@ -23,6 +25,15 @@
   function situacao(dias, futuro) {
     var t = dias < 0 ? (aba === 'vencer' ? 'Vencido há ' : 'Atrasado ') + -dias + (dias === -1 ? ' dia' : ' dias') : dias === 0 ? 'Hoje' : 'Em ' + dias + (dias === 1 ? ' dia' : ' dias');
     return el('span', { class: 'pilula ' + (dias < 0 ? 'alerta' : dias <= futuro ? 'aviso' : ''), text: t });
+  }
+  function linhaConvocado(x) {
+    var detalhe = [x.registro && (x.visitante ? 'Documento ' : 'Registro ') + x.registro, x.empresa, x.area && 'Área ' + x.area, x.visitante && 'Visitante'];
+    return el('tr', {}, [
+      el('td', { 'data-rotulo': 'Empregado' }, [el('div', { class: 'nome-cel' }, [el('b', { text: x.nome }), el('span', { text: detalhe.filter(Boolean).join(' · ') })])]),
+      el('td', { 'data-rotulo': 'Bloqueio', text: (x.data === dataAtual() ? 'Hoje' : x.data) + (x.hora ? ' às ' + x.hora : '') }),
+      el('td', { 'data-rotulo': 'Falta fazer' }, [el('span', { class: 'linha-flex' }, x.falta.map(function (t) { return el('span', { class: 'pilula aviso', text: moduloPorId(t).nomeCurto }); }))]),
+      el('td', { class: 'acoes' }, [el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': 'Excluir ' + x.nome + ' da lista', onclick: function (ev) { mudarConvocado(x, true, ev.currentTarget); } }, [icone('x', 15), 'Excluir'])])
+    ]);
   }
   function desenhar(p) {
     var i = INFO[aba], lista = p[aba], corpo = limpar($('#penCorpo'));
@@ -33,6 +44,7 @@
       var n = $('.contagem', b); n.textContent = c[b.dataset.aba]; n.classList.toggle('oculto', !c[b.dataset.aba]);
     });
     if (!lista.length) { corpo.appendChild(el('tr', {}, [el('td', { colspan: 4 }, [el('div', { class: 'vazio', text: 'Nada pendente aqui.' })])])); return; }
+    if (aba === 'convocados') { lista.forEach(function (x) { corpo.appendChild(linhaConvocado(x)); }); return; }
     lista.forEach(function (x) {
       var nome = el('td', { 'data-rotulo': 'Empregado' }, [el('div', { class: 'nome-cel' }, [el('b', { text: x.nome }), el('span', { text: 'AC ' + x.registroAC + ' · ' + x.empresa + ' · ' + x.id })])]);
       function botao(texto) { return el('td', { class: 'acoes' }, [el('button', { class: 'btn btn-sm', type: 'button', onclick: function (ev) { completar(x.id, aba, ev.currentTarget); } }, [icone('edit', 15), texto])]); }

@@ -29,6 +29,15 @@ Planilha: `193fmQN76t_ZnRJK6AnPMMR3NvO1vJqcQdggEXjFErSs`. A CEO acessa colunas p
 
 Empresas não têm aba própria: a lista é formada pelos nomes usados em Empregados e Registros.
 
+## Convocados (planilha separada "CEO - Convocados")
+
+`ID, Nome, Registro, Empresa, Area, Tipo_Pessoa, Data, Hora, Equipamento, Recebido_Em, Status, Alterado_Em, Alterado_Por`
+
+- Empregados e visitantes sorteados na Revista Aleatória. As linhas são criadas pelo leitor de e-mails (`CEO_Recepcao/`), na conta da recepção, que só tem acesso a esta planilha.
+- `ID`: registro + `AAAAMMDD`, então a mesma pessoa não duplica no mesmo dia. `EMAIL-...` é um e-mail que não seguiu o modelo e precisa ser conferido.
+- `Status`: `PENDENTE` ou `EXCLUIDO` (botão Excluir). Nada é apagado.
+- A pessoa sai da lista quando há etilômetro **e** toxicológico, não cancelados, feitos depois do bloqueio, com o mesmo Registro AC ou R3 (ou o mesmo nome completo no mesmo dia).
+
 ## Log
 
 `Data_Hora, Usuario, Acao, Entidade, Referencia, Detalhes` — sem dados clínicos.
