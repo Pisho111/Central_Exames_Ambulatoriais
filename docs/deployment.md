@@ -47,7 +47,7 @@ Implantação atual: **CEO 1.3.0** (versão 4), publicada em 29/12/2026 com auto
 
 ## Leitor de e-mails da Revista Aleatória
 
-CEO 1.3.0 publicada e planilha `CEO - Convocados` criada em 29/12/2026. O leitor está no projeto `CEO - Leitor da Revista Aleatória`, na conta da recepção (cópia compacta de `CEO_Recepcao/Leitor.gs`), e só passa a funcionar depois que essa conta autoriza e `instalar` é executado.
+CEO 1.3.0 publicada e planilha `CEO - Convocados` criada em 29/12/2026. O leitor está no projeto `CEO - Leitor da Revista Aleatória`, na conta da recepção (cópia compacta de `CEO_Recepcao/Leitor.gs`), autorizado e ligado em 29/12/2026 com o acionador de 1 minuto.
 
 Para refazer a instalação, **somente com autorização do responsável**, nesta ordem:
 
