@@ -6,10 +6,11 @@
         <div class="busca-wrap"><i data-icone="search" data-tam="16"></i><input id="hTermo" type="search" placeholder="Nome, Registro AC, R3 ou ID do exame" autocomplete="off"></div>
       </div>
       <div class="campo"><label for="hTipo">Tipo</label><select id="hTipo"><option value="">Todos</option></select></div>
-      <div class="campo"><label for="hTecnico">Examinador</label><select id="hTecnico"><option value="">Todos</option></select></div>
+      <div class="campo oculto" id="hTecnicoWrap"><label for="hTecnico">Examinador</label><select id="hTecnico"><option value="">Todos</option></select></div>
       <div class="campo"><label for="hInicio">De</label><input id="hInicio" type="text"></div>
       <div class="campo"><label for="hFim">Até</label><input id="hFim" type="text"></div>
       <div class="linha-flex">
+        <button class="btn oculto" id="hExportar" type="button"><i data-icone="download" data-tam="15"></i> Exportar para Excel</button>
         <button class="btn" id="hLimpar" type="button">Limpar</button>
         <button class="btn btn-primario" id="hBuscar" type="button"><i data-icone="search" data-tam="15"></i> Filtrar</button>
       </div>
@@ -20,7 +21,7 @@
   <div class="card card-pad">
     <div class="tabela-wrap">
       <table class="tabela responsiva">
-        <thead><tr><th>Data</th><th>Tipo</th><th>Empregado</th><th>Empresa</th><th>Examinador</th><th>Resultado</th><th style="text-align:right">Documento</th></tr></thead>
+        <thead><tr><th>Data</th><th>Tipo</th><th>Empregado</th><th>Empresa</th><th>Examinador</th><th>Resultado</th><th style="text-align:right">Ações</th></tr></thead>
         <tbody id="hCorpo"></tbody>
       </table>
     </div>
@@ -37,7 +38,7 @@
 
 <script>
 (function () {
-  var pagina = 1, paginas = 1, carregando = false;
+  var pagina = 1, paginas = 1, pedido = 0;
 
   function filtros() {
     return {
@@ -47,33 +48,41 @@
   }
 
   function linha(r) {
-    var acoes = el('td', { class: 'acoes', 'data-rotulo': 'Documento' });
-    if (r.temPdf) {
-      acoes.appendChild(el('a', { class: 'btn btn-sm btn-fantasma', href: r.pdfUrl, target: '_blank', rel: 'noopener', title: 'Abrir PDF' }, [icone('file', 15), 'Abrir']));
+    var acoes = el('td', { class: 'acoes', 'data-rotulo': 'Ações' });
+    if (r.cancelado) {
+      if (r.temPdf) acoes.appendChild(el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', title: 'Abrir PDF do exame cancelado', onclick: function () { abrirPdf(r.id); } }, [icone('file', 15), 'Abrir']));
+    } else if (r.temPdf) {
+      acoes.appendChild(el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', title: 'Abrir PDF', onclick: function () { abrirPdf(r.id); } }, [icone('file', 15), 'Abrir']));
       acoes.appendChild(el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', title: 'Imprimir', onclick: function (ev) { imprimirExame(r.id, ev.currentTarget); } }, [icone('printer', 15), 'Imprimir']));
     } else {
       acoes.appendChild(el('button', { class: 'btn btn-sm', type: 'button', onclick: function (ev) { regerarPdf(r.id, ev.currentTarget, buscar); } }, [icone('refresh', 15), 'Gerar PDF']));
     }
-    return el('tr', {}, [
+    if (r.alteravel) {
+      acoes.appendChild(el('div', {}, [
+        el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', title: 'Corrigir exame', onclick: function (ev) { corrigirExame(r.id, ev.currentTarget); } }, [icone('edit', 15), 'Corrigir']),
+        el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', title: 'Cancelar exame', onclick: function () { cancelarExame(r, buscar); } }, [icone('x', 15), 'Cancelar'])
+      ]));
+    }
+    var nota = r.alteracao ? el('span', { class: 'nota-alteracao', text: (r.cancelado ? 'Cancelado' : 'Corrigido') + ' em ' + r.alteracao.quando + ' por ' + r.alteracao.autor + ': ' + r.alteracao.motivo }) : null;
+    return el('tr', { class: r.cancelado ? 'cancelado' : null }, [
       el('td', { 'data-rotulo': 'Data' }, [el('div', { class: 'nome-cel' }, [el('b', { text: r.data }), el('span', { text: r.hora })])]),
       el('td', { 'data-rotulo': 'Tipo' }, [el('span', { class: 'pilula' }, [el('span', { class: 'ponto cor-' + r.tipo }), r.tipoNome]), r.teste ? el('span', { class: 'pilula teste', style: { marginLeft: '6px' }, text: 'Teste' }) : null]),
-      el('td', { 'data-rotulo': 'Empregado' }, [el('div', { class: 'nome-cel' }, [el('b', { text: r.nome }), el('span', { text: 'AC ' + r.registroAC + ' · R3 ' + r.r3 + ' · ' + r.id })])]),
+      el('td', { 'data-rotulo': 'Empregado', class: 'col-empregado' }, [el('div', { class: 'nome-cel' }, [el('b', { text: r.nome }), el('span', { text: 'AC ' + r.registroAC + ' · R3 ' + r.r3 + ' · ' + r.id }), nota])]),
       el('td', { 'data-rotulo': 'Empresa', text: r.empresa }),
       el('td', { 'data-rotulo': 'Examinador', text: r.tecnicoNome }),
-      el('td', { 'data-rotulo': 'Resultado' }, [pilulaResultado(r.resultado)]),
+      el('td', { 'data-rotulo': 'Resultado' }, [r.cancelado ? el('span', { class: 'pilula', text: 'Cancelado' }) : pilulaResultado(r.resultado)]),
       acoes
     ]);
   }
 
   function buscar() {
-    if (carregando) return;
     var f = filtros();
     if ((f.dataInicio && !dataValida(f.dataInicio)) || (f.dataFim && !dataValida(f.dataFim))) { avisar('Use datas no formato DD/MM/AAAA.', 'erro'); return; }
-    carregando = true;
+    var meu = ++pedido; // só a resposta do último filtro escolhido é mostrada
     var corpo = limpar($('#hCorpo'));
     corpo.appendChild(el('tr', {}, [el('td', { colspan: 7 }, [el('div', { class: 'vazio' }, [el('span', { class: 'carregando' }), ' Carregando...'])])]));
     api('api_consultarHistorico', f, pagina, 20).then(function (r) {
-      carregando = false;
+      if (meu !== pedido) return;
       pagina = r.pagina; paginas = r.paginas;
       limpar(corpo);
       if (!r.itens.length) corpo.appendChild(el('tr', {}, [el('td', { colspan: 7 }, [el('div', { class: 'vazio', text: 'Nenhum exame encontrado com estes filtros.' })])]));
@@ -82,7 +91,18 @@
       $('#hPagina').textContent = 'Página ' + r.pagina + ' de ' + r.paginas;
       $('#hAnterior').disabled = r.pagina <= 1;
       $('#hProxima').disabled = r.pagina >= r.paginas;
-    }).catch(function (e) { carregando = false; limpar(corpo); erroApi(e); });
+    }).catch(function (e) { if (meu !== pedido) return; limpar(corpo); erroApi(e); });
+  }
+
+  /** Excel com todos os exames dos filtros da tela (não só a página). */
+  function exportar(ev) {
+    var b = ev.currentTarget; b.disabled = true;
+    api('api_exportarHistorico', filtros()).then(function (d) {
+      b.disabled = false;
+      if (!d.linhas.length) { avisar('Nenhum exame com estes filtros.', 'erro'); return; }
+      Planilha.baixar(Planilha.criar('Exames', d.cabecalhos, d.linhas), 'CEO - Exames - ' + dataAtual().split('/').reverse().join('-') + '.xlsx');
+      avisar(d.linhas.length + (d.linhas.length === 1 ? ' exame exportado.' : ' exames exportados.'), 'ok');
+    }).catch(function (e) { b.disabled = false; erroApi(e); });
   }
 
   Telas.historico = {
@@ -90,7 +110,8 @@
       Estado.modulos.forEach(function (m) { $('#hTipo').appendChild(el('option', { value: m.id, text: m.nomeCurto })); });
       Estado.tecnicos.forEach(function (t) { $('#hTecnico').appendChild(el('option', { value: t.id, text: t.nome })); });
       mascaraData($('#hInicio')); mascaraData($('#hFim'));
-      if (Estado.admin) $('#hTestesWrap').classList.remove('oculto');
+      if (Estado.admin) { $('#hTestesWrap').classList.remove('oculto'); $('#hTecnicoWrap').classList.remove('oculto'); $('#hExportar').classList.remove('oculto'); }
+      $('#hExportar').addEventListener('click', exportar);
       $('#hBuscar').addEventListener('click', function () { pagina = 1; buscar(); });
       $('#hTermo').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { pagina = 1; buscar(); } });
       ['#hTipo', '#hTecnico', '#hTestes'].forEach(function (s) { $(s).addEventListener('change', function () { pagina = 1; buscar(); }); });

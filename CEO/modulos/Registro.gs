@@ -10,6 +10,8 @@
  *   paraLinhaDetalhes(id, campos) → objeto {cabecalho: valor}
  *   deLinhaDetalhes(linha)       → campos (para regerar o PDF)
  *   dadosDoPdf(exame)            → objeto consumido pelo template
+ *   horaAutomatica (opcional)    o formulário não tem hora; usa a do registro
+ *   par (opcional)               id do exame feito em sequência com este
  *
  * Para adicionar um exame: criar o arquivo do módulo, o formulário, o template
  * e acrescentar uma linha em listarModulos_(). O núcleo não muda.
@@ -35,7 +37,7 @@ function modulosPublicos_() {
   return listarModulos_().map(function (m) {
     return {
       id: m.id, nome: m.nome, nomeCurto: m.nomeCurto, descricao: m.descricao,
-      cor: m.cor, icone: m.icone, formulario: m.formulario, disponivel: m.disponivel !== false,
+      cor: m.cor, icone: m.icone, formulario: m.formulario, disponivel: m.disponivel !== false, par: m.par || '',
       opcoes: m.opcoesPublicas || {}
     };
   });
@@ -45,6 +47,13 @@ function modulosPublicos_() {
 var MOTIVOS_TESTE = ['Admissional', 'Sorteio', 'Rotina', 'Spot/Parada', 'Atividades especiais', 'Veículos leves/Carretas'];
 var RESULTADOS_APTIDAO = ['Apto', 'Inapto'];
 var RODAPE_SAUDE = 'Confidencial – Área de Saúde da Aperam';
+
+/** Número como foi digitado; em exames antigos, sem o texto guardado, usa as casas do formulário. */
+function numeroDigitado_(texto, numero, casas) {
+  if (texto !== undefined && texto !== null && String(texto) !== '') return String(texto);
+  if (numero === '' || numero === undefined || numero === null) return '';
+  return typeof numero === 'number' ? numero.toFixed(casas).replace('.', ',') : String(numero).replace('.', ',');
+}
 
 /** Monta a lista de opções marcadas para o PDF. */
 function opcoesMarcadas_(opcoes, selecionada) {

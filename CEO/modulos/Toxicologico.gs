@@ -20,14 +20,15 @@ function MODULO_TOXICOLOGICO_() {
     descricao: 'Termo de anuência e registro da coleta de urina',
     cor: 'tox',
     icone: 'flask',
+    par: 'ETILOMETRO',
     prefixoId: 'TOX',
     pastaDrive: 'Toxicológico',
     rotuloArquivo: 'TOXICOLOGICO',
     versao: '1.0',
     abaDetalhes: 'TOX_Dados',
     cabecalhosDetalhes: ['ID_Exame', 'Temperatura_C', 'Medicamento_1', 'Medicamento_2', 'Medicamento_3',
-                         'Resultado_Urina', 'Positivo_Para', 'Observacao'],
-    colunasTexto: ['ID_Exame'],
+                         'Resultado_Urina', 'Positivo_Para', 'Observacao', 'Temperatura_Texto'],
+    colunasTexto: ['ID_Exame', 'Temperatura_Texto'],
     template: 'pdf/pdf_Toxicologico',
     formulario: 'ui/form_Toxicologico',
     opcoesPublicas: {
@@ -68,13 +69,14 @@ function MODULO_TOXICOLOGICO_() {
         ID_Exame: id,
         Temperatura_C: c.temperatura ? Number(String(c.temperatura).replace(',', '.')) : '',
         Medicamento_1: c.medicamento1, Medicamento_2: c.medicamento2, Medicamento_3: c.medicamento3,
-        Resultado_Urina: c.resultadoUrina, Positivo_Para: c.positivoPara, Observacao: c.observacao
+        Resultado_Urina: c.resultadoUrina, Positivo_Para: c.positivoPara, Observacao: c.observacao,
+        Temperatura_Texto: c.temperatura // como foi digitada (35,0 continua 35,0 ao gerar o PDF de novo)
       };
     },
 
     deLinhaDetalhes: function (l) {
       return {
-        temperatura: l.Temperatura_C === '' ? '' : String(l.Temperatura_C).replace('.', ','),
+        temperatura: numeroDigitado_(l.Temperatura_Texto, l.Temperatura_C, 1),
         medicamento1: String(l.Medicamento_1 || ''), medicamento2: String(l.Medicamento_2 || ''),
         medicamento3: String(l.Medicamento_3 || ''), resultadoUrina: String(l.Resultado_Urina || ''),
         positivoPara: String(l.Positivo_Para || ''), observacao: String(l.Observacao || '')

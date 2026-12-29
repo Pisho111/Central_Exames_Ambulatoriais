@@ -11,17 +11,21 @@
 
 /** Todas as estruturas de aba da CEO (núcleo + detalhes dos módulos). */
 function estruturasAbas_() {
-  var lista = [ABAS.REGISTROS, ABAS.EMPREGADOS, ABAS.TECNICOS, ABAS.LOG];
+  var lista = [ABAS.REGISTROS, ABAS.EMPREGADOS, ABAS.TECNICOS, ABAS.EMPRESAS, ABAS.ACESSOS, ABAS.ALTERACOES, ABAS.LOG];
   listarModulos_().forEach(function (m) {
     lista.push({ nome: m.abaDetalhes, cabecalhos: m.cabecalhosDetalhes, texto: m.colunasTexto || [] });
   });
   return lista;
 }
 
-/** Verdadeiro quando todas as abas da CEO já existem (somente leitura). */
+/** Verdadeiro quando a CEO já foi instalada nesta planilha (somente leitura). */
 function planilhaConfigurada_() {
-  var ss = planilha_();
-  return estruturasAbas_().every(function (e) { return !!ss.getSheetByName(e.nome); });
+  return !!planilha_().getSheetByName(ABAS.REGISTROS.nome);
+}
+
+/** Verdadeiro quando esta versão do app precisa de abas ou colunas que ainda não foram criadas. */
+function estruturaDesatualizada_() {
+  return PropertiesService.getScriptProperties().getProperty('ESTRUTURA') !== CEO.ESTRUTURA;
 }
 
 /**
@@ -29,6 +33,11 @@ function planilhaConfigurada_() {
  * Pode ser executada de novo com segurança.
  */
 function configurarPlanilha() {
+  exigirAdmin_();
+  return configurarPlanilha_();
+}
+
+function configurarPlanilha_() {
   return comLock_(function () {
     var ss = planilha_();
     var relatorio = { criadas: [], cabecalhosAcrescentados: [], existentesSemAlteracao: [], divergencias: [] };
@@ -37,6 +46,7 @@ function configurarPlanilha() {
       var sh = ss.getSheetByName(est.nome);
       if (!sh) {
         sh = ss.insertSheet(est.nome);
+        if (sh.getMaxColumns() < est.cabecalhos.length) sh.insertColumnsAfter(sh.getMaxColumns(), est.cabecalhos.length - sh.getMaxColumns());
         sh.getRange(1, 1, 1, est.cabecalhos.length).setValues([est.cabecalhos]);
         formatarAbaNova_(sh, est);
         relatorio.criadas.push(est.nome);
@@ -63,6 +73,10 @@ function configurarPlanilha() {
       aplicarFormatoTexto_(sh, est);
       relatorio.cabecalhosAcrescentados.push(est.nome + ': ' + ausentes.join(', '));
     });
+
+    semearEmpresas_();
+    semearAcessos_();
+    if (!relatorio.divergencias.length) PropertiesService.getScriptProperties().setProperty('ESTRUTURA', CEO.ESTRUTURA);
 
     registrarLog_('CONFIGURAR_PLANILHA', 'Planilha', '', JSON.stringify(relatorio));
     Logger.log(JSON.stringify(relatorio, null, 2));
@@ -98,6 +112,7 @@ function aplicarFormatoTexto_(sh, est) {
 
 /** Diagnóstico somente leitura: abas e cabeçalhos atuais da planilha. */
 function inspecionarPlanilha() {
+  exigirAdmin_();
   var ss = planilha_();
   var r = ss.getSheets().map(function (sh) {
     var cab = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0] : [];

@@ -1,0 +1,76 @@
+<section class="identificacao" id="identificacao" aria-labelledby="identTitulo">
+  <div class="ident-caixa card">
+    <button class="btn btn-fantasma btn-icone btn-tema" type="button"></button>
+    <div class="ident-marca">
+      <div class="marca-simbolo" aria-hidden="true">CEO</div>
+      <div class="marca-texto"><b>CEO</b><span>Centro de Exames Ocupacionais</span></div>
+    </div>
+    <h1 id="identTitulo">Identificação</h1>
+    <p class="desc" id="identTexto">Carregando...</p>
+    <div class="alerta-config oculto" id="identAlerta" role="alert"></div>
+    <div class="ident-lista" id="identLista"><div class="vazio"><span class="carregando"></span></div></div>
+    <p class="ajuda" id="identEmail"></p>
+  </div>
+</section>
+
+<script>
+/*
+ * ui/Identificacao — primeira tela: quem está usando o sistema.
+ * O papel (administrador ou técnico) vem do servidor, pelo e-mail da conta Google.
+ * Contas de técnicos são compartilhadas: cada um escolhe o próprio nome, sem senha.
+ * A escolha vale até trocar de usuário ou recarregar a página (não fica gravada).
+ */
+function iniciais(nome) {
+  var p = String(nome || '').trim().split(/\s+/);
+  return ((p[0] || '').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase();
+}
+
+function mostrarIdentificacao() {
+  Estado.usuario = null;
+  document.body.classList.add('sem-usuario');
+  document.body.classList.remove('menu-aberto');
+  $('#identAlerta').classList.add('oculto');
+  $('#identEmail').textContent = Estado.email ? 'Conta conectada: ' + Estado.email : '';
+  var lista = limpar($('#identLista'));
+  function opcao(nome, detalhe, usuario) {
+    lista.appendChild(el('button', { type: 'button', class: 'ident-opcao', onclick: function () { entrarComo(usuario); } }, [
+      el('span', { class: 'avatar', text: iniciais(nome) }),
+      el('span', { class: 'ident-nome' }, [el('b', { text: nome }), el('span', { text: detalhe })]),
+      icone('arrow', 16)
+    ]));
+  }
+  if (Estado.admin) {
+    $('#identTexto').textContent = 'Você entrou com uma conta de administrador.';
+    opcao(Estado.nomeAdmin || 'Administrador', 'Administrador', { papel: 'admin', nome: Estado.nomeAdmin || 'Administrador' });
+  } else {
+    $('#identTexto').textContent = 'Quem vai usar o sistema agora? Escolha o seu nome.';
+    Estado.tecnicos.forEach(function (t) {
+      opcao(t.nome, 'Técnico de enfermagem · COREN ' + (t.coren || 'não cadastrado'), { papel: 'tecnico', nome: t.nome, tecnicoId: t.id });
+    });
+    if (!Estado.tecnicos.length) {
+      lista.appendChild(el('div', { class: 'vazio', text: 'Nenhum técnico ativo cadastrado. Peça a um administrador para incluir o seu nome.' }));
+    }
+  }
+  var primeiro = lista.querySelector('button');
+  if (primeiro) primeiro.focus();
+}
+
+function entrarComo(usuario) {
+  Estado.usuario = usuario;
+  $('#usuarioNome').textContent = usuario.nome;
+  $('#usuarioPapel').textContent = usuario.papel === 'admin' ? 'Administrador' : 'Técnico de enfermagem';
+  $('#usuarioIniciais').textContent = iniciais(usuario.nome);
+  document.body.classList.remove('sem-usuario');
+  navegar('inicio');
+  carregarPendencias();
+  conferirEnvioAnterior();
+}
+
+function falhaIdentificacao(mensagem) {
+  $('#identTexto').textContent = '';
+  limpar($('#identLista'));
+  var a = $('#identAlerta');
+  a.textContent = mensagem;
+  a.classList.remove('oculto');
+}
+</script>

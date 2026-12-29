@@ -1,6 +1,10 @@
 /**
  * core/Empregados.gs — cadastro compartilhado de empregados.
- * Pesquisa por Nome, Registro AC ou R3. Empresa com pesquisa e novos valores.
+ * Pesquisa por Nome, Registro AC ou R3. A empresa segue a lista única (core/Empresas.gs).
+ *
+ * Pesquisa rápida: o navegador recebe um índice leve (sem data de nascimento nem contato)
+ * e pesquisa na memória. O servidor guarda esse índice em cache e só relê a planilha
+ * quando algum empregado muda.
  * O exame guarda um snapshot dos dados; atualizar o cadastro não altera exames antigos.
  */
 
@@ -57,6 +61,40 @@ function buscarEmpregados_(termo) {
   return r;
 }
 
+/** Índice [ID, Nome, AC, R3, Empresa] de todos os empregados, em cache. */
+var CACHE_INDICE = 'indice_empregados';
+function indiceEmpregados_() {
+  var cache = CacheService.getScriptCache();
+  try {
+    var n = Number(cache.get(CACHE_INDICE) || 0);
+    if (n) {
+      var chaves = [];
+      for (var i = 0; i < n; i++) chaves.push(CACHE_INDICE + i);
+      var partes = cache.getAll(chaves);
+      if (chaves.every(function (k) { return partes[k]; })) return JSON.parse(chaves.map(function (k) { return partes[k]; }).join(''));
+    }
+  } catch (e) { console.error('Índice em cache ilegível: ' + e); }
+  var lista = lerTodos_(ABAS.EMPREGADOS.nome).filter(function (o) { return o.ID; }).map(function (o) {
+    return [String(o.ID), String(o.Nome || ''), String(o.Registro_AC || ''), String(o.R3 || ''), String(o.Empresa || '')];
+  });
+  try {
+    var texto = JSON.stringify(lista), novo = {}, q = 0;
+    for (var j = 0; j < texto.length; j += 30000) novo[CACHE_INDICE + (q++)] = texto.slice(j, j + 30000);
+    novo[CACHE_INDICE] = String(q);
+    cache.putAll(novo, 1800);
+  } catch (e2) { console.error('Índice não foi para o cache: ' + e2); }
+  return lista;
+}
+function invalidarIndiceEmpregados_() {
+  try { CacheService.getScriptCache().remove(CACHE_INDICE); } catch (e) { console.error(String(e)); }
+}
+
+function obterEmpregado_(id) {
+  var o = buscarPorChave_(ABAS.EMPREGADOS.nome, 'ID', id);
+  if (!o) throw new ErroNegocio_('Empregado não encontrado: ' + id);
+  return empregadoPublico_(o);
+}
+
 /** Lista paginada para a tela de cadastros. */
 function listarEmpregados_(termo, pagina, tamanho) {
   var t = normalizarBusca_(termo);
@@ -82,6 +120,8 @@ function salvarEmpregadoInterno_(dados) {
   if (!v.ok()) throw new ErroValidacao_(v.erros);
   var e = v.valores;
   var ac = normalizarCodigo_(e.registroAC), r3 = normalizarCodigo_(e.r3);
+  var empresas = catalogoEmpresas_();
+  e.empresa = empresas.resolver(e.empresa);
 
   var todos = lerTodos_(ABAS.EMPREGADOS.nome);
   var conflito = todos.filter(function (o) {
@@ -92,6 +132,8 @@ function salvarEmpregadoInterno_(dados) {
     throw new ErroNegocio_('Já existe um empregado com este Registro AC ou R3: ' + conflito.Nome +
       '. Pesquise e selecione o cadastro existente.');
   }
+
+  empresas.gravarNovas();
 
   var registro = {
     Registro_AC: e.registroAC,
@@ -106,13 +148,17 @@ function salvarEmpregadoInterno_(dados) {
   if (e.id) {
     var atual = todos.filter(function (o) { return String(o.ID) === e.id; })[0];
     if (!atual) throw new ErroNegocio_('Empregado não encontrado: ' + e.id);
-    atualizarPorChave_(ABAS.EMPREGADOS.nome, 'ID', e.id, registro);
-    registrarLog_('ATUALIZAR_EMPREGADO', 'Empregado', e.id, '');
+    if (empregadoMudou_(atual, e)) {
+      atualizarPorChave_(ABAS.EMPREGADOS.nome, 'ID', e.id, registro);
+      registrarLog_('ATUALIZAR_EMPREGADO', 'Empregado', e.id, '');
+      invalidarIndiceEmpregados_();
+    }
   } else {
     e.id = gerarIdSequencial_(ABAS.EMPREGADOS.nome, 'ID', 'EMP', 6);
     registro.ID = e.id;
     inserir_(ABAS.EMPREGADOS.nome, registro);
     registrarLog_('CRIAR_EMPREGADO', 'Empregado', e.id, '');
+    invalidarIndiceEmpregados_();
   }
   return {
     id: e.id, nome: e.nome, registroAC: e.registroAC, r3: e.r3,
@@ -120,27 +166,10 @@ function salvarEmpregadoInterno_(dados) {
   };
 }
 
-/**
- * Empresas: valores distintos do cadastro de empregados e dos exames.
- * Não há aba própria: um novo nome passa a existir quando é salvo num empregado.
- */
-function listarEmpresas_(termo) {
-  var t = normalizarBusca_(termo);
-  var contagem = {};
-  var nomes = {};
-  function add(nome, campo) {
-    var n = limparTexto_(nome);
-    if (!n) return;
-    var k = normalizarBusca_(n);
-    if (!nomes[k]) { nomes[k] = n; contagem[k] = { empregados: 0, exames: 0 }; }
-    contagem[k][campo]++;
-  }
-  lerTodos_(ABAS.EMPREGADOS.nome).forEach(function (o) { add(o.Empresa, 'empregados'); });
-  lerColuna_(ABAS.REGISTROS.nome, 'Empresa').forEach(function (n) { add(n, 'exames'); });
-  return Object.keys(nomes)
-    .filter(function (k) { return !t || k.indexOf(t) !== -1; })
-    .sort()
-    .map(function (k) { return { nome: nomes[k], empregados: contagem[k].empregados, exames: contagem[k].exames }; });
+/** Evita regravar o cadastro (e poluir o log) quando nada mudou. */
+function empregadoMudou_(atual, novo) {
+  var a = empregadoPublico_(atual);
+  return ['nome', 'registroAC', 'r3', 'dataNascimento', 'empresa', 'contato'].some(function (k) { return a[k] !== novo[k]; });
 }
 
 /** Paginação genérica de uma lista já filtrada. */

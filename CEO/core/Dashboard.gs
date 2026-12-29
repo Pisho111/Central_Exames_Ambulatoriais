@@ -1,12 +1,33 @@
 /**
  * core/Dashboard.gs — indicadores operacionais agregados no servidor.
- * O navegador recebe apenas contagens (nenhum dado pessoal), mais a lista
- * curta de exames recentes.
+ * Administradores recebem contagens e a lista curta de exames recentes.
+ * Técnicos recebem só os exames de hoje e os PDFs pendentes, sem o examinador
+ * (o volume por examinador nunca é enviado a eles). Cancelados não são contados.
  */
 
+function painelTecnico_() {
+  var hoje = chaveData_(hojeTexto_());
+  var nomes = nomesModulos_();
+  var validos = ordenarRecentes_(lerTodos_(ABAS.REGISTROS.nome).filter(function (r) {
+    return r.ID_Exame && String(r.Teste) !== 'SIM' && String(r.Status) !== CEO.STATUS.CANCELADO;
+  }));
+  function item(r) {
+    return {
+      id: String(r.ID_Exame), tipo: String(r.Tipo), tipoNome: nomes[r.Tipo] || String(r.Tipo), nome: String(r.Nome || ''),
+      data: dataParaTexto_(r.Data_Exame), hora: String(r.Hora_Exame || ''), temPdf: !!r.PDF_ID
+    };
+  }
+  return {
+    tecnico: true,
+    hoje: validos.filter(function (r) { return chaveData_(r.Data_Exame) === hoje; }).map(item),
+    pendentes: validos.filter(function (r) { return !r.PDF_ID; }).map(item)
+  };
+}
+
 function dashboard_(filtros) {
+  if (!ehAdmin_()) return painelTecnico_();
   var f = normalizarFiltros_(filtros);
-  var todas = lerTodos_(ABAS.REGISTROS.nome);
+  var todas = lerTodos_(ABAS.REGISTROS.nome).filter(function (r) { return String(r.Status) !== CEO.STATUS.CANCELADO; });
   var nomes = nomesModulos_();
   var modulos = listarModulos_();
 
@@ -53,9 +74,8 @@ function dashboard_(filtros) {
   var recentes = ordenarRecentes_(semTeste.slice()).slice(0, 6).map(function (r) { return registroResumo_(r, nomes); });
 
   return {
-    totalGeral: semTeste.length,
     totalPeriodo: periodo.length,
-    mesAtual: semTeste.filter(function (r) { return Math.floor(chaveData_(r.Data_Exame) / 100) === chaveMesAtual; }).length,
+    hoje: semTeste.filter(function (r) { return chaveData_(r.Data_Exame) === hoje.a * 10000 + hoje.m * 100 + hoje.d; }).length,
     pendentesPdf: semTeste.filter(function (r) { return String(r.Status) === CEO.STATUS.PDF_PENDENTE; }).length,
     tipos: modulos.map(function (m) { return { id: m.id, nome: m.nomeCurto, cor: m.cor, total: porTipo[m.id] || 0 }; }),
     resultados: modulos.map(function (m) {

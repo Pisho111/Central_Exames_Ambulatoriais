@@ -1,0 +1,105 @@
+<section class="view oculto" id="view-pendencias">
+  <div class="abas" id="penAbas" role="tablist">
+    <button class="ativo" data-aba="adaptacao" role="tab">Adaptação de 7 dias <em class="contagem"></em></button>
+    <button data-aba="medica" role="tab">Parte médica <em class="contagem"></em></button>
+    <button data-aba="vencer" role="tab">Exames a vencer <em class="contagem"></em></button>
+  </div>
+  <div class="card card-pad">
+    <h2 id="penTitulo"></h2>
+    <p class="desc" id="penDesc"></p>
+    <div class="tabela-wrap"><table class="tabela responsiva"><thead id="penCab"></thead><tbody id="penCorpo"></tbody></table></div>
+  </div>
+</section>
+
+<script>
+/* ui/Pendencias — o que falta nos ensaios de vedação e o que está para vencer. */
+(function () {
+  var aba = 'adaptacao';
+  var INFO = {
+    adaptacao: ['Adaptação do empregado ao respirador', 'Avaliação depois de 7 dias de uso. Ensaios com vedação deficiente ou respirador reprovado não entram aqui.', ['Empregado', 'Data do ensaio', 'Avaliar a partir de', '']],
+    medica: ['Parte médica em aberto', 'Ensaios salvos para o médico completar depois.', ['Empregado', 'Data do ensaio', 'Em aberto', '']],
+    vencer: ['Exames a vencer', 'Próximos 90 dias e vencidos, pelas datas informadas na avaliação médica. Um ensaio mais novo do mesmo empregado substitui o anterior.', ['Empregado', 'Exame', 'Vence em', 'Situação']]
+  };
+  function situacao(dias, futuro) {
+    var t = dias < 0 ? (aba === 'vencer' ? 'Vencido há ' : 'Atrasado ') + -dias + (dias === -1 ? ' dia' : ' dias') : dias === 0 ? 'Hoje' : 'Em ' + dias + (dias === 1 ? ' dia' : ' dias');
+    return el('span', { class: 'pilula ' + (dias < 0 ? 'alerta' : dias <= futuro ? 'aviso' : ''), text: t });
+  }
+  function desenhar(p) {
+    var i = INFO[aba], lista = p[aba], corpo = limpar($('#penCorpo'));
+    $('#penTitulo').textContent = i[0]; $('#penDesc').textContent = i[1];
+    limpar($('#penCab')).appendChild(el('tr', {}, i[2].map(function (t) { return el('th', { text: t }); })));
+    var c = contarPendencias(p);
+    $$('#penAbas button').forEach(function (b) {
+      var n = $('.contagem', b); n.textContent = c[b.dataset.aba]; n.classList.toggle('oculto', !c[b.dataset.aba]);
+    });
+    if (!lista.length) { corpo.appendChild(el('tr', {}, [el('td', { colspan: 4 }, [el('div', { class: 'vazio', text: 'Nada pendente aqui.' })])])); return; }
+    lista.forEach(function (x) {
+      var nome = el('td', { 'data-rotulo': 'Empregado' }, [el('div', { class: 'nome-cel' }, [el('b', { text: x.nome }), el('span', { text: 'AC ' + x.registroAC + ' · ' + x.empresa + ' · ' + x.id })])]);
+      function botao(texto) { return el('td', { class: 'acoes' }, [el('button', { class: 'btn btn-sm', type: 'button', onclick: function (ev) { completar(x.id, aba, ev.currentTarget); } }, [icone('edit', 15), texto])]); }
+      var cel = aba === 'vencer'
+        ? [el('td', { 'data-rotulo': 'Exame', text: x.exame }), el('td', { 'data-rotulo': 'Vence em', text: x.vence }), el('td', { 'data-rotulo': 'Situação' }, [situacao(x.dias, 30)])]
+        : aba === 'medica'
+          ? [el('td', { 'data-rotulo': 'Data do ensaio', text: x.data }), el('td', { 'data-rotulo': 'Em aberto', text: x.dias === 0 ? 'Desde hoje' : 'Há ' + -x.dias + (x.dias === -1 ? ' dia' : ' dias') }), botao('Completar')]
+          : [el('td', { 'data-rotulo': 'Data do ensaio', text: x.data }), el('td', { 'data-rotulo': 'Avaliar a partir de' }, [el('span', { class: 'linha-flex' }, [x.prevista, situacao(x.dias, 0)])]), botao('Registrar avaliação')];
+      corpo.appendChild(el('tr', {}, [nome].concat(cel)));
+    });
+  }
+
+  /** Abre só a parte que falta, com o mesmo formulário do ensaio. */
+  function completar(id, parte, botao) {
+    botao.disabled = true;
+    api('api_obterExame', id).then(function (e) {
+      botao.disabled = false;
+      var def = Formularios.PD4503, tela = limpar($('#view-formulario'));
+      var ctx = { modulo: moduloPorId('PD4503'), opcoes: {}, raiz: tela, campos: {}, parte: parte, chave: novaChave(), alterado: false };
+      var sec = def.secoes.filter(function (s) { return s.parte === parte; })[0];
+      var resumo = el('div', { class: 'resumo-erros oculto', role: 'alert' });
+      tela.appendChild(el('div', { class: 'form-cabecalho' }, [
+        el('div', { style: { flex: '1' } }, [el('b', { text: e.empregado.nome, style: { display: 'block', fontSize: '17px' } }), el('span', { class: 'ajuda', text: 'Ensaio de ' + e.data + ' · ' + id })]),
+        el('button', { class: 'btn btn-fantasma', type: 'button', onclick: function () { navegar('pendencias'); } }, [icone('x', 16), 'Voltar'])
+      ]));
+      tela.appendChild(resumo);
+      tela.appendChild(el('section', { class: 'card card-pad secao' }, [el('h2', { text: sec.titulo }), sec.desc ? el('p', { class: 'desc', text: sec.desc }) : null, sec.montar(ctx)]));
+      if (parte === 'medica') { ctx.campos.cidade.value = 'Timóteo'; }
+      var salvar = el('button', { class: 'btn btn-primario', type: 'button', onclick: function () {
+        var campos = def.coletarCampos(ctx), erros = def.validarParte(parte, campos);
+        if (erros.length) { mostrarErros(tela, resumo, erros); return; }
+        function andamento(t) { limpar(salvar).appendChild(el('span', { class: 'carregando' })); salvar.appendChild(document.createTextNode(' ' + t)); }
+        salvar.disabled = true; andamento('Salvando e gerando PDF...');
+        enviarComConfirmacao(ctx.chave, 'complemento do ensaio', function () { return api('api_completarExame', id, parte, campos, autorId(), ctx.chave); }, andamento).then(function (r) {
+          FormularioAtual = null; dadosMudaram();
+          mostrarSucesso(ctx, [{ id: r.id, tipo: 'PD4503', tipoNome: r.tipoNome, pdf: r.pdf }], { empregado: e.empregado }, null);
+        }).catch(function (er) {
+          salvar.disabled = false; rotulo();
+          if (er && er.erros) mostrarErros(tela, resumo, er.erros); else erroApi(er);
+        });
+      } });
+      function rotulo() { limpar(salvar).appendChild(icone('check', 16)); salvar.appendChild(document.createTextNode('Salvar e gerar PDF')); }
+      rotulo();
+      tela.appendChild(el('div', { class: 'barra-acoes' }, [el('span', { class: 'ajuda', text: 'O restante do ensaio não muda. Um novo PDF é gerado e o anterior fica guardado.' }), salvar]));
+      ctx.botoes = [salvar];
+      ['input', 'change'].forEach(function (t) { tela.addEventListener(t, function () { ctx.alterado = true; }); });
+      FormularioAtual = ctx;
+      def.marcar(ctx);
+      marcarMenu('pendencias');
+      mostrarTela('formulario', sec.titulo, 'Completar ensaio de vedação');
+    }).catch(function (er) { botao.disabled = false; erroApi(er); });
+  }
+
+  Telas.pendencias = {
+    iniciar: function () {
+      $$('#penAbas button').forEach(function (b) { b.addEventListener('click', function () { Telas.pendencias.escolher(b.dataset.aba); if (Estado.pendencias) desenhar(Estado.pendencias); }); });
+    },
+    escolher: function (nome) {
+      aba = nome;
+      $$('#penAbas button').forEach(function (b) { b.classList.toggle('ativo', b.dataset.aba === nome); });
+    },
+    abrir: function () {
+      if (Estado.pendencias) desenhar(Estado.pendencias);
+      else limpar($('#penCorpo')).appendChild(el('tr', {}, [el('td', {}, [el('div', { class: 'vazio' }, [el('span', { class: 'carregando' }), ' Carregando...'])])]));
+      carregarPendencias();
+    },
+    pendencias: function (p) { if (Estado.rota === 'pendencias') desenhar(p); }
+  };
+})();
+</script>

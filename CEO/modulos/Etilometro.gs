@@ -22,13 +22,14 @@ function MODULO_ETILOMETRO_() {
     descricao: 'Termo de anuência e registro do teste do etilômetro',
     cor: 'etil',
     icone: 'wind',
+    par: 'TOXICOLOGICO',
     prefixoId: 'ETI',
     pastaDrive: 'Etilômetro',
     rotuloArquivo: 'ETILOMETRO',
     versao: '1.0',
     abaDetalhes: 'ETIL_Dados',
-    cabecalhosDetalhes: ['ID_Exame', 'N_Etilometro', 'Valor_mgl', 'N_Teste', 'Ocorrencias'],
-    colunasTexto: ['ID_Exame', 'N_Etilometro', 'N_Teste'],
+    cabecalhosDetalhes: ['ID_Exame', 'N_Etilometro', 'Valor_mgl', 'N_Teste', 'Ocorrencias', 'Valor_Texto'],
+    colunasTexto: ['ID_Exame', 'Valor_Texto', 'N_Etilometro', 'N_Teste'],
     template: 'pdf/pdf_Etilometro',
     formulario: 'ui/form_Etilometro',
     opcoesPublicas: { motivos: MOTIVOS_TESTE, resultados: RESULTADOS_APTIDAO, limites: ETIL_LIMITES, termo: ETIL_TERMO },
@@ -57,14 +58,15 @@ function MODULO_ETILOMETRO_() {
       return {
         ID_Exame: id, N_Etilometro: c.nEtilometro,
         Valor_mgl: c.valor === '' ? '' : Number(String(c.valor).replace(',', '.')),
-        N_Teste: c.nTeste, Ocorrencias: c.ocorrencias
+        N_Teste: c.nTeste, Ocorrencias: c.ocorrencias,
+        Valor_Texto: c.valor // como foi digitado (0,000 continua 0,000 ao gerar o PDF de novo)
       };
     },
 
     deLinhaDetalhes: function (l) {
       return {
         nEtilometro: String(l.N_Etilometro || ''),
-        valor: l.Valor_mgl === '' ? '' : String(l.Valor_mgl).replace('.', ','),
+        valor: numeroDigitado_(l.Valor_Texto, l.Valor_mgl, 3),
         nTeste: String(l.N_Teste || ''), ocorrencias: String(l.Ocorrencias || '')
       };
     },

@@ -10,7 +10,8 @@ function normalizarFiltros_(f) {
   return {
     tipo: limparTexto_(f.tipo),
     termo: limparTexto_(f.termo),
-    tecnicoId: limparTexto_(f.tecnicoId),
+    // Filtrar por examinador revela o volume de cada um: somente administradores.
+    tecnicoId: ehAdmin_() ? limparTexto_(f.tecnicoId) : '',
     resultado: limparTexto_(f.resultado),
     inicio: di ? di.a * 10000 + di.m * 100 + di.d : 0,
     fim: df ? df.a * 10000 + df.m * 100 + df.d : 99999999,
@@ -71,6 +72,9 @@ function registroResumo_(r, nomesModulos) {
     tecnicoNome: String(r.Tecnico_Nome || ''),
     resultado: String(r.Resultado || ''),
     status: String(r.Status || ''),
+    cancelado: String(r.Status) === CEO.STATUS.CANCELADO,
+    alteravel: exameAlteravel_(r),
+    alteracao: r.Alterado_Em ? { quando: dataHoraParaTexto_(r.Alterado_Em), autor: String(r.Alterado_Por || ''), motivo: String(r.Motivo_Alteracao || '') } : null,
     temPdf: !!r.PDF_ID,
     pdfUrl: r.PDF_ID ? String(r.PDF_Link || '') : '',
     teste: String(r.Teste) === 'SIM'
@@ -81,6 +85,29 @@ function nomesModulos_() {
   var n = {};
   listarModulos_().forEach(function (m) { n[m.id] = m.nomeCurto; });
   return n;
+}
+
+/**
+ * Linhas para a planilha Excel, com os mesmos filtros da tela (somente administrador).
+ * Não inclui data de nascimento, contato nem detalhes médicos.
+ */
+function exportarHistorico_(filtros) {
+  var lista = ordenarRecentes_(filtrarRegistros_(lerTodos_(ABAS.REGISTROS.nome), normalizarFiltros_(filtros)));
+  if (lista.length > CEO.EXPORTACAO_MAX) {
+    throw new ErroNegocio_('São ' + lista.length + ' exames. Filtre por período para exportar até ' + CEO.EXPORTACAO_MAX + ' por vez.');
+  }
+  var nomes = nomesModulos_();
+  var situacao = {};
+  situacao[CEO.STATUS.CONCLUIDO] = 'Concluído'; situacao[CEO.STATUS.PDF_PENDENTE] = 'PDF pendente'; situacao[CEO.STATUS.CANCELADO] = 'Cancelado';
+  registrarLog_('EXPORTAR_HISTORICO', 'Exame', '', String(lista.length));
+  return {
+    cabecalhos: ['ID do exame', 'Tipo', 'Data', 'Hora', 'Empregado', 'Registro AC', 'R3', 'Empresa', 'Examinador', 'COREN', 'Motivo do teste', 'Resultado', 'Situação', 'Alterado por', 'Motivo da alteração'],
+    linhas: lista.map(function (r) {
+      return [r.ID_Exame, nomes[r.Tipo] || r.Tipo, dataParaTexto_(r.Data_Exame), r.Hora_Exame, r.Nome, r.Registro_AC, r.R3, r.Empresa,
+        r.Tecnico_Nome, r.Tecnico_COREN, r.Motivo, r.Resultado, situacao[r.Status] || r.Status, r.Alterado_Por, r.Motivo_Alteracao]
+        .map(function (v) { return v === undefined || v === null ? '' : String(v); });
+    })
+  };
 }
 
 function consultarHistorico_(filtros, pagina, tamanho) {

@@ -1,7 +1,8 @@
 /*
  * Pré-visualização local (sem Google): monta o Index e os templates de PDF
- * resolvendo os scriptlets do HtmlService e simula google.script.run com
- * dados fictícios. Uso:  node CEO/tests/local/preview.js <pasta-de-saida>
+ * resolvendo os scriptlets do HtmlService. google.script.run executa o código real do
+ * servidor (.gs) sobre um Google simulado em memória (gas_falso.js), com dados fictícios. Uso:  node CEO/tests/local/preview.js <pasta-de-saida>
+ * Abra index.html (administrador) ou index.html?papel=tecnico.
  * Serve para revisar layout e detectar erros de JavaScript no navegador.
  */
 'use strict';
@@ -32,48 +33,81 @@ function avaliar(src, vars) {
   return Function.apply(null, nomes.concat(['include', '__esc', code])).apply(null, nomes.map(k => vars[k]).concat([n => avaliar(ler(n), vars), esc]));
 }
 
-/* ---------- Mock do servidor ---------- */
-const mock = `
-<script>
-(function(){
-  var modulos = [
-    {id:'PD4503',nome:'Ensaio de Vedação (PD 4503)',nomeCurto:'Ensaio de Vedação',descricao:'Ensaio de Vedação Qualitativo de EPR — documento PD 4503',opcoes:{}},
-    {id:'TOXICOLOGICO',nome:'Teste Toxicológico (Urina)',nomeCurto:'Toxicológico',descricao:'Termo de anuência e registro da coleta de urina',
-     opcoes:{motivos:['Admissional','Sorteio','Rotina','Spot/Parada','Atividades especiais','Veículos leves/Carretas'],resultados:['Apto','Inapto'],limites:{medicamento:90,positivoPara:60,observacao:110},termo:'Estou ciente, concordo e autorizo ser submetido na presente data aos procedimentos e medidas descritas no Programa de Conscientização do Uso de Álcool e Drogas, de acordo com a NTA 24-0065, manifestando livremente minha vontade em realizar o procedimento para coleta de urina para análise toxicológica por meio da assinatura do presente termo.'}},
-    {id:'ETILOMETRO',nome:'Teste Etilômetro (Bafômetro)',nomeCurto:'Etilômetro',descricao:'Termo de anuência e registro do teste do etilômetro',
-     opcoes:{motivos:['Admissional','Sorteio','Rotina','Spot/Parada','Atividades especiais','Veículos leves/Carretas'],resultados:['Apto','Inapto'],limites:{nEtilometro:30,nTeste:30,ocorrencias:110},termo:'Estou ciente...'}}
-  ];
-  var rec = [];
-  var tipos=['PD4503','TOXICOLOGICO','ETILOMETRO'], nomes={PD4503:'Ensaio de Vedação',TOXICOLOGICO:'Toxicológico',ETILOMETRO:'Etilômetro'};
-  for (var i=0;i<26;i++){ var t=tipos[i%3]; rec.push({id:t.slice(0,3)+'-202612'+(10-i%9)+'-A'+i,tipo:t,tipoNome:nomes[t],data:(10-i%9)+'/12/2026',hora:'09:'+(10+i),nome:'TESTE CEO Empregado '+i,registroAC:'TST-AC-'+i,r3:'TST-R3-'+i,empresa:'TESTE CEO Empresa',tecnicoNome:i%2?'TESTE CEO Técnico A':'TESTE CEO Técnico B',resultado:t==='PD4503'?(i%4?'Satisfatório':'Deficiente'):(i%5?'Apto':'Inapto'),status:'CONCLUIDO',temPdf:i!==4,pdfUrl:'#',teste:true}); }
-  var meses=['jan/26','fev/26','mar/26','abr/26','mai/26','jun/26','jul/26','ago/26','set/26','out/26','nov/26','dez/26'];
-  var R = {
-    api_inicializar: {app:{nome:'CEO — Centro de Exames Ocupacionais',versao:'1.0.0'},admin:true,hoje:'10/12/2026',modulos:modulos,
-      tecnicos:[{id:'TEC001',nome:'TESTE CEO Técnico A',coren:'TESTE-0001'},{id:'TEC002',nome:'TESTE CEO Técnico B',coren:'TESTE-0002'}]},
-    api_dashboard: {totalGeral:128,totalPeriodo:31,mesAtual:31,pendentesPdf:1,
-      tipos:[{id:'PD4503',nome:'Ensaio de Vedação',total:9},{id:'TOXICOLOGICO',nome:'Toxicológico',total:12},{id:'ETILOMETRO',nome:'Etilômetro',total:10}],
-      resultados:[{tipo:'PD4503',nome:'Ensaio de Vedação',valores:[{rotulo:'Deficiente',total:2},{rotulo:'Satisfatório',total:7}]},{tipo:'TOXICOLOGICO',nome:'Toxicológico',valores:[{rotulo:'Apto',total:11},{rotulo:'Inapto',total:1}]},{tipo:'ETILOMETRO',nome:'Etilômetro',valores:[{rotulo:'Apto',total:10}]}],
-      examinadores:[{nome:'TESTE CEO Técnico A',total:18},{nome:'TESTE CEO Técnico B',total:13}],
-      mensal:meses.map(function(m,i){return {rotulo:m,porTipo:{PD4503:i%4+1,TOXICOLOGICO:(i*3)%7,ETILOMETRO:(i*5)%6}};}),
-      recentes:rec.slice(0,6)},
-    api_consultarHistorico: function(f,p,t){ var it=rec.filter(function(r){return !f.tipo||r.tipo===f.tipo;}); var pg=Math.max(1,Math.ceil(it.length/t)); p=Math.min(p,pg); return {itens:it.slice((p-1)*t,p*t),pagina:p,paginas:pg,total:it.length}; },
-    api_buscarEmpregados: [{id:'EMP000001',nome:'TESTE CEO Empregado 1',registroAC:'TST-AC-1',r3:'TST-R3-1',dataNascimento:'01/01/1990',empresa:'TESTE CEO Empresa',contato:'0000'}],
-    api_listarEmpresas: [{nome:'TESTE CEO Empresa',empregados:3,exames:20},{nome:'Outra Empresa Fictícia',empregados:1,exames:2}],
-    api_listarEmpregados: {itens:[{id:'EMP000001',nome:'TESTE CEO Empregado 1',registroAC:'TST-AC-1',r3:'TST-R3-1',dataNascimento:'01/01/1990',empresa:'TESTE CEO Empresa',contato:'0000'}],pagina:1,paginas:1,total:1},
-    api_listarTecnicos: [{id:'TEC001',nome:'TESTE CEO Técnico A',coren:'TESTE-0001',ativo:true},{id:'TEC002',nome:'TESTE CEO Técnico B',coren:'TESTE-0002',ativo:false}],
-    api_salvarExame: {id:'TOX-20261210-7F3A',pdf:{id:'x',url:'#',nome:'TESTE CEO EMPREGADO 1 - TOXICOLOGICO - 10-12-2026 - TOX-20261210-7F3A.pdf'},status:'CONCLUIDO'}
-  };
-  function runner(s,f){ return new Proxy({}, { get: function(_, nome){
-    if (nome==='withSuccessHandler') return function(h){ return runner(h,f); };
-    if (nome==='withFailureHandler') return function(h){ return runner(s,h); };
-    return function(){ var a=arguments; setTimeout(function(){ var r=R[nome]; if(r===undefined){ s&&s({ok:false,erro:'(mock) '+nome}); return; } s&&s({ok:true,dados: typeof r==='function'? r.apply(null,a): JSON.parse(JSON.stringify(r))}); }, 250); };
-  }}); }
-  window.google = { script: { get run(){ return runner(null,null); } } };
-})();
-</script>`;
+/* ---------- Servidor: o código real (.gs) sobre o Google simulado ---------- */
+const VERSAO = /VERSAO: '([^']+)'/.exec(fs.readFileSync(path.join(RAIZ, 'core/Config.gs'), 'utf8'))[1];
+const gs = ['core', 'modulos'].map(d => fs.readdirSync(path.join(RAIZ, d)).filter(f => f.endsWith('.gs') && f !== 'ContasLocais.gs')
+  .map(f => fs.readFileSync(path.join(RAIZ, d, f), 'utf8')).join('\n')).join('\n') + '\n' + fs.readFileSync(path.join(__dirname, 'contas_teste.js'), 'utf8');
+const apis = Array.from(new Set(gs.match(/function api_\w+/g))).map(x => x.slice(9));
 
-let index = avaliar(ler('ui/Index'), { app: { nome: 'CEO — Centro de Exames Ocupacionais', versao: '1.0.0' } });
-index = index.replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + mock);
+/** Dados fictícios, criados pela própria API. */
+function semear(S, gas) {
+  function ok(r) { if (!r.ok) throw new Error(JSON.stringify(r)); return r.dados; }
+  ok(S.api_inicializar());
+  var t = [ok(S.api_salvarTecnico({ nome: 'TESTE Técnico A', coren: 'TESTE-0001' })).id, ok(S.api_salvarTecnico({ nome: 'TESTE Técnico B', coren: 'TESTE-0002' })).id];
+  function dia(n) { var d = new Date(Date.now() + n * 864e5); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
+  var empresas = ['Aperam S.A.', 'Aperam Inox', 'Outra Empresa Fictícia'];
+  var sim = 'SIM', nao = 'NAO', sat = 'SATISFATORIO';
+  var ved = { ramal: '1', setor: 'ABC', funcao: 'Operador', tipoSensitivo: 'BITREX', respValvula: 'VALVULADO', respModelo: '3M', respCA: '1', respTipo: 'SEM_MANUTENCAO', respPff: 'PFF2', respTamanho: 'M',
+    bombeadas: '10', correcaoVisao: 'NA', pressaoPositiva: sat, pressaoNegativa: sat, resultadoVedacao: sat, exercicio1: sim, exercicio2: sim, exercicio3: sim, exercicio4: sim, exercicio5: sim, exercicio6: sim, exercicio7: sim,
+    comentarios: 'Sem comentários', agentesRisco: 'poeira', horasDia: '8', diasSemana: '5', esforcoFisico: nao, aceitacao: 'APROVADO', operadorMatricula: '9' };
+  var med = { medDeformidades: nao, medDoencasPulmonares: nao, medDoencasCardiovasculares: nao, medDoencasNeurologicas: nao, medAlteracoesPsiquiatricas: nao, medOutro: 'Nenhum', medEspirometria: nao,
+    resultadoMedico: 'SEM_RESTRICOES', dataProximoTeste: dia(20), dataProximaEspirometria: dia(-3), cidade: 'Timóteo', dataAvaliacao: dia(-9), medicoNome: 'Dr. Teste' };
+  for (var i = 0; i < 9; i++) {
+    var emp = { nome: 'Empregado Fictício ' + (i + 1), registroAC: 'TST-AC-' + (i + 1), r3: 'TST-R3-' + (i + 1), dataNascimento: '01/01/1990', empresa: empresas[i % 3], contato: '' };
+    var data = dia(-(i % 3) * 9), base = { empregado: emp, tecnicoId: t[i % 2], data: data };
+    if (i % 3 === 0) ok(S.api_salvarExame('PD4503', Object.assign({ campos: Object.assign({ medDepois: i ? sim : nao }, ved, i ? {} : med) }, base, { data: dia(-9 + i) })));
+    else {
+      gas.falharPdf = i === 4;
+      ok(S.api_salvarExame(i % 3 === 1 ? 'ETILOMETRO' : 'TOXICOLOGICO', Object.assign({ motivo: 'Rotina', hora: '09:0' + i, resultado: i === 5 ? 'Inapto' : 'Apto',
+        campos: i % 3 === 1 ? { nEtilometro: '08857', valor: '0,000', nTeste: '9170', ocorrencias: '' } : { temperatura: '35,0', resultadoUrina: 'negativo', medicamento1: '', medicamento2: '', medicamento3: '', positivoPara: '', observacao: '' } }, base, { data: dia(i === 1 || i === 2 ? 0 : -i) })));
+      gas.falharPdf = false;
+    }
+  }
+}
+/** Controles para testar pelo console: SIM.gas.falharPdf, SIM.queda = 'antes' | 'depois' (conexão cai). */
+function instalar(S, gas, raiz) {
+  var SIM = raiz.SIM = { gas: gas, S: S, queda: '', atraso: 150, chamadas: [] };
+  function runner(s, f) { return new Proxy({}, { get: function (_, nome) {
+    if (nome === 'withSuccessHandler') return function (h) { return runner(h, f); };
+    if (nome === 'withFailureHandler') return function (h) { return runner(s, h); };
+    return function () {
+      var a = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments))), queda = SIM.queda;
+      SIM.chamadas.push(nome);
+      setTimeout(function () {
+        if (queda === 'antes') { f && f(new Error('NetworkError')); return; }
+        S.novaExecucao();
+        var r = JSON.parse(JSON.stringify(S[nome].apply(null, a)));
+        if (queda === 'depois') { f && f(new Error('NetworkError')); return; }
+        s && s(r);
+      }, SIM.atraso);
+    };
+  } }); }
+  raiz.google = { script: { get run() { return runner(null, null); } } };
+}
+/** PDF mínimo e válido (uma página em branco com o texto dado). */
+function pdfMinimo(texto) {
+  var o = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>'];
+  var c = 'BT /F1 18 Tf 60 760 Td (' + texto + ') Tj ET';
+  o.push('<</Length ' + c.length + '>>stream\n' + c + '\nendstream', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>');
+  var t = '%PDF-1.4\n', pos = [];
+  o.forEach(function (x, i) { pos.push(t.length); t += (i + 1) + ' 0 obj' + x + 'endobj\n'; });
+  var ini = t.length;
+  t += 'xref\n0 6\n0000000000 65535 f \n' + pos.map(function (p) { return ('000000000' + p).slice(-10) + ' 00000 n \n'; }).join('') + 'trailer<</Size 6/Root 1 0 R>>\nstartxref\n' + ini + '\n%%EOF';
+  return btoa(t);
+}
+const seguro = t => t.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+const mock = '<script>' + seguro(fs.readFileSync(path.join(__dirname, 'gas_falso.js'), 'utf8')) + '</script>\n<script src="biblioteca.js"></script>\n<script>(function(){\n' +
+  'var gas = criarGasFalso(); var s = gas.servicos;\n' + pdfMinimo + '\ngas.pdfBase64 = pdfMinimo("PDF SIMULADO");\n' +
+  's.HtmlService.createHtmlOutputFromFile = function () { return { getContent: function () { return window.PDFLIB_B64; } }; };\n' +
+  'var SERVIDOR = (function (' + ['SpreadsheetApp', 'DriveApp', 'LockService', 'CacheService', 'PropertiesService', 'Session', 'Logger', 'MimeType', 'HtmlService', 'Utilities'].join(', ') + ') {\n' + seguro(gs) +
+  '\nreturn { novaExecucao: function () { acessosMemoria_ = null; }, ' + apis.map(a => a + ': ' + a).join(', ') + ' };\n})(' +
+  ['SpreadsheetApp', 'DriveApp', 'LockService', 'CacheService', 'PropertiesService', 'Session', 'Logger', 'MimeType', 'HtmlService', 'Utilities'].map(n => 's.' + n).join(', ') + ');\n' +
+  semear + '\n' + instalar + '\nsemear(SERVIDOR, gas); instalar(SERVIDOR, gas, window);\n' +
+  'if (/papel=tecnico/.test(location.search)) gas.email = "tecnicos.teste@aperam.com";\n})();</script>';
+fs.writeFileSync(path.join(SAIDA, 'biblioteca.js'), 'window.PDFLIB_B64=' + JSON.stringify(ler('assets/PdfLib')) + ';');
+
+let index = avaliar(ler('ui/Index'), { app: { nome: 'CEO — Centro de Exames Ocupacionais', versao: VERSAO } });
+index = index.replace('<head>', () => '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + mock);
 fs.writeFileSync(path.join(SAIDA, 'index.html'), index);
 
 /* ---------- PDFs com dados fictícios ---------- */

@@ -1,4 +1,18 @@
 <section class="view oculto" id="view-inicio">
+ <div id="painelTecnico" class="oculto">
+  <div class="grade g-3" id="tecNovos"></div>
+  <div class="card card-pad oculto" id="tecCompletar" style="margin-top:18px"></div>
+  <div class="card card-pad" id="tecPendentesCartao" style="margin-top:18px">
+    <h2>PDFs pendentes</h2>
+    <p class="desc">Exames gravados cujo PDF ainda não foi gerado.</p>
+    <div id="tecPendentes"></div>
+  </div>
+  <div class="card card-pad" style="margin-top:18px">
+    <div class="linha-flex" style="justify-content:space-between"><h2>Exames de hoje</h2><button class="btn btn-sm btn-fantasma" id="tecAtualizar" type="button"><i data-icone="refresh" data-tam="15"></i> Atualizar</button></div>
+    <div id="tecHoje" style="margin-top:6px"></div>
+  </div>
+ </div>
+ <div id="painelAdmin" class="oculto">
   <div class="linha-flex" style="justify-content:space-between;margin-bottom:18px">
     <div class="periodo" id="dashPeriodo" role="group" aria-label="Período">
       <button data-p="mes" class="ativo">Este mês</button>
@@ -29,15 +43,15 @@
     </div>
   </div>
 
-  <div class="grade g-2" style="margin-top:18px">
+  <div class="grade g-2" id="dashLinhaResultados" style="margin-top:18px">
     <div class="card card-pad">
       <h2>Resultados por tipo</h2>
       <p class="desc">Distribuição dos resultados no período</p>
       <div id="dashResultados"></div>
     </div>
-    <div class="card card-pad">
+    <div class="card card-pad" id="dashCartaoExaminadores">
       <h2>Volume por examinador</h2>
-      <p class="desc">Exames registrados por técnico no período</p>
+      <p class="desc">Exames registrados por técnico no período. Visível somente para administradores.</p>
       <div id="dashExaminadores"></div>
     </div>
   </div>
@@ -53,6 +67,7 @@
       <div id="dashAtalhos" class="grade" style="gap:10px"></div>
     </div>
   </div>
+ </div>
 </section>
 
 <script>
@@ -122,8 +137,8 @@
     function n(tag, at, txt) { var e = document.createElementNS(ns, tag); Object.keys(at).forEach(function (k) { e.setAttribute(k, at[k]); }); if (txt !== undefined) e.textContent = txt; svg.appendChild(e); return e; }
     for (var g = 0; g <= topo; g += passo) {
       var y = mT + alt - g / topo * alt;
-      n('line', { x1: mE, x2: L - 8, y1: y, y2: y, stroke: '#E7DFD4', 'stroke-width': 1 });
-      n('text', { x: mE - 8, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#9A8F85' }, String(g));
+      n('line', { x1: mE, x2: L - 8, y1: y, y2: y, style: 'stroke:var(--border)', 'stroke-width': 1 });
+      n('text', { x: mE - 8, y: y + 4, 'text-anchor': 'end', 'font-size': 11, style: 'fill:var(--text-3)' }, String(g));
     }
     var bw = larg / serie.length, w = Math.max(6, Math.min(34, bw * 0.6));
     var rotPasso = Math.ceil(serie.length / 12);
@@ -138,7 +153,7 @@
         r.addEventListener('mouseleave', esconderDica);
         base -= h;
       });
-      if (i % rotPasso === 0) n('text', { x: x + w / 2, y: A - 8, 'text-anchor': 'middle', 'font-size': 11, fill: '#6B6159' }, m.rotulo);
+      if (i % rotPasso === 0) n('text', { x: x + w / 2, y: A - 8, 'text-anchor': 'middle', 'font-size': 11, style: 'fill:var(--text-2)' }, m.rotulo);
     });
     alvo.appendChild(svg);
   }
@@ -164,7 +179,7 @@
         el('div', { class: 'icone-tipo', style: { width: '34px', height: '34px', borderRadius: '10px', display: 'grid', placeItems: 'center', color: '#fff', background: COR_MODULO[r.tipo] } }, [icone(ICONE_MODULO[r.tipo], 16)]),
         el('div', { class: 'info' }, [el('b', { text: r.nome }), el('span', { text: r.tipoNome + ' · ' + r.data + ' ' + r.hora + ' · ' + r.tecnicoNome })]),
         pilulaResultado(r.resultado),
-        r.temPdf ? el('a', { class: 'btn btn-sm btn-fantasma', href: r.pdfUrl, target: '_blank', rel: 'noopener', title: 'Abrir PDF' }, [icone('file', 15)]) : el('span', { class: 'pilula aviso', text: 'PDF pendente' })
+        r.temPdf ? el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', title: 'Abrir PDF', 'aria-label': 'Abrir PDF', onclick: function () { abrirPdf(r.id); } }, [icone('file', 15)]) : el('span', { class: 'pilula aviso', text: 'PDF pendente' })
       ]));
     });
   }
@@ -173,22 +188,73 @@
     var i = intervalo(periodo);
     $('#dashPeriodoTexto').textContent = i.texto;
     var k = limpar($('#dashKpis'));
-    k.appendChild(kpi('Total registrado', d.totalGeral, 'Todos os exames', 'file'));
-    k.appendChild(kpi('No período', d.totalPeriodo, i.texto, 'calendar'));
-    k.appendChild(kpi('Este mês', d.mesAtual, 'Pela data do exame', 'history'));
+    k.appendChild(kpi('Exames', d.totalPeriodo, i.texto, 'file'));
+    k.appendChild(kpi('Hoje', d.hoje, 'Pela data do exame', 'calendar'));
     k.appendChild(kpi('PDFs pendentes', d.pendentesPdf, d.pendentesPdf ? 'Gere novamente pelo histórico' : 'Nenhuma pendência', 'alert'));
+    k.appendChild(el('div', { class: 'card kpi', id: 'kpiCompletar' }));
+    desenharPendencias(Estado.pendencias);
     barras($('#dashTipos'), d.tipos, function (t) { return COR_MODULO[t.id]; });
     mensal($('#dashMensal'), d.mensal, d.tipos);
     resultados($('#dashResultados'), d.resultados);
-    barras($('#dashExaminadores'), d.examinadores, function () { return 'var(--brand-2)'; });
+    if (d.examinadores) barras($('#dashExaminadores'), d.examinadores, function () { return 'var(--brand-2)'; });
     recentes($('#dashRecentes'), d.recentes);
   }
 
+  /** Ensaios a completar e exames a vencer: aparece nos dois painéis. */
+  function desenharPendencias(p) {
+    var c = p ? contarPendencias(p) : null;
+    if (Estado.admin) {
+      var alvo = $('#kpiCompletar');
+      if (alvo) alvo.replaceWith(el('button', { class: 'card kpi kpi-link', id: 'kpiCompletar', type: 'button', onclick: function () { navegar('pendencias'); } }, [
+        el('span', { class: 'rotulo-kpi' }, [icone('clock', 16), 'Ensaios a completar']),
+        el('span', { class: 'valor', text: c ? String(c.adaptacao + c.medica) : '...' }),
+        el('span', { class: 'nota', text: c ? c.vencer + ' a vencer em 30 dias ou vencidos' : 'Carregando' })
+      ]));
+      return;
+    }
+    var cartao = limpar($('#tecCompletar'));
+    cartao.classList.toggle('oculto', !c || !c.total);
+    if (!c || !c.total) return;
+    var partes = [];
+    if (c.adaptacao) partes.push(c.adaptacao + ' de adaptação');
+    if (c.medica) partes.push(c.medica + ' de parte médica');
+    if (c.vencer) partes.push(c.vencer + ' a vencer');
+    cartao.appendChild(el('div', { class: 'linha-flex', style: { justifyContent: 'space-between' } }, [
+      el('div', {}, [el('h2', { text: 'Ensaios de vedação com pendência' }), el('span', { class: 'ajuda', text: partes.join(', ') })]),
+      el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { navegar('pendencias'); } }, ['Ver pendências', icone('arrow', 14)])
+    ]));
+  }
+
+  /** Painel do técnico: novo exame, exames de hoje e PDFs pendentes. */
+  function linhaTecnico(r) {
+    var fim = r.temPdf
+      ? [el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', onclick: function () { abrirPdf(r.id); } }, [icone('file', 15), 'Abrir']), el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', onclick: function (ev) { imprimirExame(r.id, ev.currentTarget); } }, [icone('printer', 15), 'Imprimir'])]
+      : [el('button', { class: 'btn btn-sm', type: 'button', onclick: function (ev) { regerarPdf(r.id, ev.currentTarget, carregar); } }, [icone('refresh', 15), 'Gerar PDF'])];
+    return el('div', { class: 'recente exame-salvo' }, [
+      el('div', { class: 'icone-tipo', style: { width: '34px', height: '34px', borderRadius: '10px', display: 'grid', placeItems: 'center', color: '#fff', background: COR_MODULO[r.tipo] } }, [icone(ICONE_MODULO[r.tipo], 16)]),
+      el('div', { class: 'info' }, [el('b', { text: r.nome }), el('span', { text: r.tipoNome + ' · ' + r.data + ' ' + r.hora })])
+    ].concat(fim));
+  }
+  function desenharTecnico(d) {
+    var h = limpar($('#tecHoje')), p = limpar($('#tecPendentes'));
+    d.hoje.forEach(function (r) { h.appendChild(linhaTecnico(r)); });
+    if (!d.hoje.length) h.appendChild(el('div', { class: 'vazio', text: 'Nenhum exame hoje.' }));
+    d.pendentes.forEach(function (r) { p.appendChild(linhaTecnico(r)); });
+    $('#tecPendentesCartao').classList.toggle('oculto', !d.pendentes.length);
+    desenharPendencias(Estado.pendencias);
+  }
+
+  var pedido = 0;
   function carregar() {
+    var meu = ++pedido;
+    if (!Estado.admin) {
+      api('api_dashboard', {}).then(function (d) { if (meu !== pedido) return; cache = d; carregado = true; desenharTecnico(d); }).catch(erroApi);
+      return;
+    }
     var i = intervalo(periodo);
     $('#dashKpis').childElementCount || [1, 2, 3, 4].forEach(function () { $('#dashKpis').appendChild(el('div', { class: 'card kpi' }, [el('div', { class: 'esqueleto', style: { width: '60%' } }), el('div', { class: 'esqueleto', style: { height: '30px', width: '40%' } })])); });
     api('api_dashboard', { dataInicio: i.dataInicio, dataFim: i.dataFim, incluirTestes: $('#dashTestes').checked })
-      .then(function (d) { cache = d; carregado = true; desenhar(d); })
+      .then(function (d) { if (meu !== pedido) return; cache = d; carregado = true; desenhar(d); })
       .catch(erroApi);
   }
 
@@ -200,6 +266,19 @@
 
   Telas.inicio = {
     iniciar: function () {
+      $(Estado.admin ? '#painelAdmin' : '#painelTecnico').classList.remove('oculto');
+      if (!Estado.admin) {
+        $('#painelAdmin').remove();
+        $('#tecPendentesCartao').classList.add('oculto');
+        $('#tecAtualizar').addEventListener('click', carregar);
+        Estado.modulos.forEach(function (m) {
+          $('#tecNovos').appendChild(el('button', { class: 'card novo-exame', type: 'button', onclick: function () { abrirFormulario(m.id); } }, [
+            el('span', { class: 'icone-tipo', style: { background: COR_MODULO[m.id] } }, [icone(ICONE_MODULO[m.id], 22)]),
+            el('span', {}, [el('span', { class: 'ajuda', text: 'Novo exame' }), el('b', { text: m.nomeCurto })])
+          ]));
+        });
+        return;
+      }
       $$('#dashPeriodo button').forEach(function (b) {
         b.addEventListener('click', function () {
           $$('#dashPeriodo button').forEach(function (x) { x.classList.remove('ativo'); });
@@ -208,7 +287,7 @@
       });
       $('#dashAtualizar').addEventListener('click', carregar);
       $('#dashTestes').addEventListener('change', carregar);
-      if (Estado.admin) $('#dashTestesWrap').classList.remove('oculto');
+      $('#dashTestesWrap').classList.remove('oculto');
       $('#dashVerTodos').addEventListener('click', function () { navegar('historico'); });
       var at = $('#dashAtalhos');
       Estado.modulos.forEach(function (m) {
@@ -218,8 +297,9 @@
         ]));
       });
     },
-    abrir: function () { if (!carregado) carregar(); else if (cache) desenhar(cache); },
-    invalidar: function () { carregado = false; }
+    abrir: function () { if (!carregado) carregar(); else if (cache) (Estado.admin ? desenhar : desenharTecnico)(cache); },
+    invalidar: function () { carregado = false; if (Estado.rota === 'inicio' && !FormularioAtual) carregar(); },
+    pendencias: function (p) { desenharPendencias(p); }
   };
 })();
 </script>

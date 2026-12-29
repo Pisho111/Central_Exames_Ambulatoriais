@@ -3,6 +3,7 @@
     <button class="ativo" data-aba="tecnicos" role="tab">Técnicos de enfermagem</button>
     <button data-aba="empregados" role="tab">Empregados</button>
     <button data-aba="empresas" role="tab">Empresas</button>
+    <button data-aba="acessos" role="tab" class="oculto" id="abaAcessos">Acessos</button>
   </div>
 
   <!-- Técnicos -->
@@ -19,7 +20,10 @@
   <div class="card card-pad oculto" data-painel="empregados">
     <div class="linha-flex" style="justify-content:space-between;margin-bottom:12px">
       <div><h2>Empregados</h2><p class="desc" style="margin:0">Cadastro reaproveitado em todos os exames. Alterações não mudam exames já registrados.</p></div>
-      <button class="btn btn-primario" id="empNovo" type="button"><i data-icone="plus" data-tam="16"></i> Novo empregado</button>
+      <div class="linha-flex">
+        <button class="btn oculto" id="empImportar" type="button"><i data-icone="upload" data-tam="16"></i> Importar lista</button>
+        <button class="btn btn-primario" id="empNovo" type="button"><i data-icone="plus" data-tam="16"></i> Novo empregado</button>
+      </div>
     </div>
     <div class="busca-wrap" style="margin-bottom:12px"><i data-icone="search" data-tam="16"></i><input id="empTermo" class="entrada" type="search" placeholder="Pesquisar por nome, Registro AC, R3 ou empresa" autocomplete="off"></div>
     <div class="tabela-wrap"><table class="tabela responsiva"><thead><tr><th>Nome</th><th>Registro AC</th><th>R3</th><th>Empresa</th><th>Contato</th><th></th></tr></thead><tbody id="empCorpo"></tbody></table></div>
@@ -28,10 +32,24 @@
 
   <!-- Empresas -->
   <div class="card card-pad oculto" data-painel="empresas">
-    <h2>Empresas</h2>
-    <p class="desc">Lista formada pelos nomes usados nos cadastros de empregados e nos exames. Para incluir uma empresa nova, informe o nome ao cadastrar o empregado.</p>
+    <div class="linha-flex" style="justify-content:space-between;margin-bottom:12px">
+      <div><h2>Empresas</h2><p class="desc" style="margin:0">Lista única usada nos cadastros. Unificar junta nomes repetidos; exames já registrados não mudam.</p></div>
+      <div class="linha-flex oculto" id="empresaAcoes">
+        <button class="btn" id="empresaUnificar" type="button" disabled><i data-icone="merge" data-tam="16"></i> <span>Unificar selecionadas</span></button>
+        <button class="btn btn-primario" id="empresaNova" type="button"><i data-icone="plus" data-tam="16"></i> Nova empresa</button>
+      </div>
+    </div>
     <div class="busca-wrap" style="margin-bottom:12px"><i data-icone="search" data-tam="16"></i><input id="empresaTermo" class="entrada" type="search" placeholder="Pesquisar empresa" autocomplete="off"></div>
-    <div class="tabela-wrap"><table class="tabela responsiva"><thead><tr><th>Empresa</th><th>Empregados</th><th>Exames</th></tr></thead><tbody id="empresaCorpo"></tbody></table></div>
+    <div class="tabela-wrap"><table class="tabela responsiva"><thead><tr><th class="col-sel"></th><th>Empresa</th><th>Empregados</th><th>Exames</th><th></th></tr></thead><tbody id="empresaCorpo"></tbody></table></div>
+  </div>
+
+  <!-- Acessos (somente administradores) -->
+  <div class="card card-pad oculto" data-painel="acessos">
+    <div class="linha-flex" style="justify-content:space-between;margin-bottom:12px">
+      <div><h2>Acessos</h2><p class="desc" style="margin:0">Contas Google que entram no app. As marcadas como garantidas estão no código e não perdem o acesso.</p></div>
+      <button class="btn btn-primario" id="aceNovo" type="button"><i data-icone="plus" data-tam="16"></i> Novo acesso</button>
+    </div>
+    <div class="tabela-wrap"><table class="tabela responsiva"><thead><tr><th>Conta</th><th>Papel</th><th>Situação</th><th></th></tr></thead><tbody id="aceCorpo"></tbody></table></div>
   </div>
 </section>
 
@@ -127,34 +145,196 @@
     ]);
     modal(p.id ? 'Editar empregado' : 'Novo empregado', corpo, [
       { texto: 'Cancelar' },
-      { texto: 'Salvar', classe: 'btn-primario', manter: true, acao: function (fechar) {
+      { texto: 'Salvar', classe: 'btn-primario', manter: true, acao: function (fechar, botao) {
+        botao.disabled = true;
         var dados = { id: p.id || '' };
         Object.keys(c).forEach(function (k) { dados[k] = c[k].value; });
         api('api_salvarEmpregado', dados).then(function () {
-          fechar(); avisar('Empregado salvo.', 'ok'); carregarEmpregados(); carregarEmpresas();
-        }).catch(function (e) { if (e.erros) marcarErros(corpo, e.erros); else erroApi(e); });
+          fechar(); avisar('Empregado salvo.', 'ok'); carregarEmpregados(); carregarEmpresas(); carregarIndice();
+        }).catch(function (e) { botao.disabled = false; if (e.erros) marcarErros(corpo, e.erros); else erroApi(e); });
+      } }
+    ]);
+  }
+
+  /* ----- Importação da lista de empregados ----- */
+  var COLUNAS = [
+    { k: 'nome', n: 'Nome', sin: ['nome', 'empregado', 'colaborador', 'funcionario'] },
+    { k: 'registroAC', n: 'Registro AC', sin: ['registroac', 'ac', 'registro', 'matricula'] },
+    { k: 'r3', n: 'R3', sin: ['r3', 'registror3', 'matricular3'] },
+    { k: 'dataNascimento', n: 'Data de nascimento', sin: ['datadenascimento', 'datanascimento', 'nascimento', 'dn', 'datanasc'] },
+    { k: 'empresa', n: 'Empresa', sin: ['empresa', 'contratada', 'firma'] },
+    { k: 'contato', n: 'Contato', sin: ['contato', 'telefone', 'celular', 'ramal'] }
+  ];
+  /** Reconhece as colunas pelo título; sem títulos, usa a ordem do modelo. */
+  function interpretar(matriz) {
+    matriz = matriz.filter(function (l) { return l.some(function (v) { return String(v || '').trim(); }); });
+    if (!matriz.length) throw { erro: 'A lista está vazia.' };
+    var mapa = {};
+    matriz[0].forEach(function (t, i) {
+      var k = chaveEmpresa(t).replace(/completo$/, '');
+      COLUNAS.forEach(function (c) { if (mapa[c.k] === undefined && c.sin.indexOf(k) !== -1) mapa[c.k] = i; });
+    });
+    var comTitulo = mapa.nome !== undefined && Object.keys(mapa).length >= 2;
+    if (!comTitulo) { mapa = {}; COLUNAS.forEach(function (c, i) { mapa[c.k] = i; }); }
+    var faltam = COLUNAS.filter(function (c) { return c.k !== 'contato' && mapa[c.k] === undefined; }).map(function (c) { return c.n; });
+    if (faltam.length) throw { erro: 'Não encontrei estas colunas: ' + faltam.join(', ') + '.' };
+    return matriz.slice(comTitulo ? 1 : 0).map(function (l) {
+      var o = {};
+      COLUNAS.forEach(function (c) { o[c.k] = mapa[c.k] === undefined ? '' : String(l[mapa[c.k]] === undefined ? '' : l[mapa[c.k]]).trim(); });
+      o.dataNascimento = Planilha.data(o.dataNascimento);
+      return o;
+    });
+  }
+  function importar() {
+    var arq = el('input', { type: 'file', accept: '.xlsx,.csv,.txt' });
+    var texto = el('textarea', { rows: 6, placeholder: 'Ou copie as células no Excel e cole aqui' });
+    var atualizar = el('input', { type: 'checkbox' });
+    var saida = el('div');
+    var linhas = null, passo = 0;
+    var corpo = el('div', { class: 'linha-campos' }, [
+      el('p', { class: 'c-12 desc', style: { margin: '0' }, text: 'Colunas: Nome, Registro AC, R3, Data de nascimento, Empresa e Contato (opcional). A primeira linha pode ter os títulos, em qualquer ordem.' }),
+      el('div', { class: 'c-12' }, [el('button', { class: 'btn btn-sm', type: 'button', onclick: function () { Planilha.baixar(Planilha.criar('Empregados', COLUNAS.map(function (c) { return c.n; }), []), 'CEO - Modelo de empregados.xlsx'); } }, [icone('download', 15), 'Baixar modelo'])]),
+      campoBloco({ campo: 'arquivo', rotulo: 'Arquivo do Excel ou CSV' }, arq),
+      campoBloco({ campo: 'colar', rotulo: 'Colar do Excel', semContador: true }, texto),
+      el('label', { class: 'c-12 linha-flex' }, [atualizar, 'Atualizar também quem já está cadastrado (reconhecido pelo Registro AC ou R3)']),
+      el('div', { class: 'c-12' }, [saida])
+    ]);
+    function voltarAoInicio() { passo = 0; linhas = null; limpar(saida); if (botaoIr) botaoIr.textContent = 'Conferir'; }
+    var botaoIr = null;
+    [arq, atualizar].forEach(function (x) { x.addEventListener('change', voltarAoInicio); });
+    texto.addEventListener('input', voltarAoInicio);
+    function n(q, um, varios) { return q + ' ' + (q === 1 ? um : varios); }
+    function mostrar(r) {
+      limpar(saida).appendChild(el('div', { class: 'selecionado' }, [
+        (r.gravado ? 'Importação concluída: ' : 'Conferência: ') + n(r.novos, 'novo', 'novos') + ', ' + n(r.atualizados, 'a atualizar', 'a atualizar') + ', ' +
+        n(r.existentes + r.iguais, 'já cadastrado', 'já cadastrados') + ', ' + n(r.totalErros, 'com erro', 'com erro') + '.'
+      ]));
+      if (!r.gravado && r.empresasNovas.length) saida.appendChild(el('p', { class: 'ajuda', text: 'Empresas novas: ' + r.empresasNovas.slice(0, 20).join(', ') + (r.empresasNovas.length > 20 ? '...' : '') + '. Se alguma for repetida, unifique depois na aba Empresas.' }));
+      if (r.erros.length) saida.appendChild(el('div', { class: 'resumo-erros lista-erros' }, [el('b', { text: 'Estas linhas não serão importadas:' }), el('ul', {}, r.erros.map(function (e) { return el('li', { text: 'Linha ' + e.linha + (e.nome ? ' (' + e.nome + ')' : '') + ': ' + e.mensagem }); }))]));
+    }
+    modal('Importar lista de empregados', corpo, [
+      { texto: 'Fechar' },
+      { texto: 'Conferir', classe: 'btn-primario', manter: true, acao: function (fechar, botao) {
+        botaoIr = botao;
+        if (passo === 2) { fechar(); return; }
+        botao.disabled = true;
+        var pronto = linhas ? Promise.resolve(linhas)
+          : (texto.value.trim() ? Promise.resolve(Planilha.lerTexto(texto.value)) : arq.files[0] ? Planilha.lerArquivo(arq.files[0]) : Promise.reject({ erro: 'Escolha um arquivo ou cole a lista.' })).then(interpretar);
+        pronto.then(function (l) { linhas = l; return api('api_importarEmpregados', l, { confirmar: passo === 1, atualizar: atualizar.checked }); }).then(function (r) {
+          botao.disabled = false;
+          mostrar(r);
+          if (r.gravado) { passo = 2; botao.textContent = 'Concluir'; avisar('Lista importada.', 'ok'); carregarEmpregados(); carregarEmpresas(); carregarIndice(); return; }
+          passo = 1;
+          var q = r.novos + r.atualizados;
+          botao.textContent = q ? 'Importar ' + n(q, 'empregado', 'empregados') : 'Nada a importar';
+          botao.disabled = !q;
+          if (!q) { passo = 0; linhas = null; }
+        }).catch(function (e) { botao.disabled = false; erroApi(e); });
       } }
     ]);
   }
 
   /* ----- Empresas ----- */
+  var marcadas = {};
+  function atualizarUnificar() {
+    var n = Object.keys(marcadas).length;
+    $('#empresaUnificar').disabled = n < 2;
+    $('#empresaUnificar span:last-child').textContent = n ? 'Unificar selecionadas (' + n + ')' : 'Unificar selecionadas';
+  }
   function carregarListaEmpresas() {
     var corpo = $('#empresaCorpo');
-    carregandoLinha(corpo, 3);
+    marcadas = {}; atualizarUnificar();
+    carregandoLinha(corpo, 5);
     api('api_listarEmpresas', $('#empresaTermo').value.trim()).then(function (lista) {
       limpar(corpo);
-      if (!lista.length) vazioLinha(corpo, 3, 'Nenhuma empresa encontrada.');
+      if (!lista.length) vazioLinha(corpo, 5, 'Nenhuma empresa encontrada.');
       lista.forEach(function (e) {
+        var marca = el('input', { type: 'checkbox', 'aria-label': 'Selecionar ' + e.nome, onchange: function () { if (marca.checked) marcadas[e.id] = e; else delete marcadas[e.id]; atualizarUnificar(); } });
         corpo.appendChild(el('tr', {}, [
-          el('td', { 'data-rotulo': 'Empresa' }, [el('span', { class: 'linha-flex' }, [icone('building', 15), el('b', { text: e.nome })])]),
+          el('td', { class: 'col-sel' }, Estado.admin ? [marca] : []),
+          el('td', { 'data-rotulo': 'Empresa' }, [el('div', { class: 'nome-cel' }, [el('b', { text: e.nome }), e.sinonimos.length ? el('span', { text: 'Também reconhecida como: ' + e.sinonimos.join(', ') }) : null])]),
           el('td', { 'data-rotulo': 'Empregados', text: String(e.empregados) }),
-          el('td', { 'data-rotulo': 'Exames', text: String(e.exames) })
+          el('td', { 'data-rotulo': 'Exames', text: String(e.exames) }),
+          el('td', { class: 'acoes' }, Estado.admin ? [el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', onclick: function () { editarEmpresa(e); } }, [icone('edit', 15), 'Editar'])] : [])
         ]));
       });
     }).catch(erroApi);
   }
+  function empresasMudaram() { carregarListaEmpresas(); carregarEmpresas(); carregarIndice(); }
+  function editarEmpresa(e) {
+    var nome = el('input', { type: 'text', maxlength: 80, value: e ? e.nome : '' });
+    var corpo = el('div', {}, [campoBloco({ campo: 'nome', rotulo: 'Nome da empresa', obrig: true, ajuda: e ? 'O novo nome vale para os empregados cadastrados. Exames já registrados não mudam.' : null }, nome)]);
+    modal(e ? 'Editar empresa' : 'Nova empresa', corpo, [
+      { texto: 'Cancelar' },
+      { texto: 'Salvar', classe: 'btn-primario', manter: true, acao: function (fechar, botao) {
+        botao.disabled = true;
+        api('api_salvarEmpresa', { id: e ? e.id : '', nome: nome.value }).then(function () { fechar(); avisar('Empresa salva.', 'ok'); empresasMudaram(); })
+          .catch(function (er) { botao.disabled = false; if (er.erros) marcarErros(corpo, er.erros); else erroApi(er); });
+      } }
+    ]);
+  }
+  function unificarEmpresas() {
+    var lista = Object.keys(marcadas).map(function (k) { return marcadas[k]; }).sort(function (a, b) { return b.empregados + b.exames - a.empregados - a.exames; });
+    var g = grupoOpcoes('destino', lista.map(function (e) { return { valor: e.id, rotulo: e.nome }; }));
+    g.querySelector('input').checked = true;
+    var corpo = el('div', {}, [
+      campoBloco({ campo: 'destino', rotulo: 'Qual nome deve ficar?' }, g),
+      el('p', { class: 'ajuda', text: 'Os empregados das outras passam para esta empresa e os nomes antigos continuam reconhecidos. Exames já registrados não mudam. Não dá para desfazer.' })
+    ]);
+    modal('Unificar empresas', corpo, [
+      { texto: 'Cancelar' },
+      { texto: 'Unificar', classe: 'btn-primario', manter: true, acao: function (fechar, botao) {
+        botao.disabled = true;
+        var id = valorRadio(corpo, 'destino');
+        api('api_unificarEmpresas', id, lista.map(function (e) { return e.id; }).filter(function (x) { return x !== id; }))
+          .then(function () { fechar(); avisar('Empresas unificadas.', 'ok'); empresasMudaram(); })
+          .catch(function (e) { botao.disabled = false; erroApi(e); });
+      } }
+    ]);
+  }
 
-  var carregadores = { tecnicos: carregarTecnicos, empregados: carregarEmpregados, empresas: carregarListaEmpresas };
+  /* ----- Acessos ----- */
+  var PAPEIS = { ADM: 'Administrador', TEC: 'Técnicos de enfermagem' };
+  function carregarAcessos() {
+    var corpo = $('#aceCorpo');
+    carregandoLinha(corpo, 4);
+    api('api_listarAcessos').then(function (lista) {
+      limpar(corpo);
+      lista.forEach(function (a) {
+        corpo.appendChild(el('tr', {}, [
+          el('td', { 'data-rotulo': 'Conta' }, [el('div', { class: 'nome-cel' }, [el('b', { text: a.nome || a.email }), el('span', { text: a.email })])]),
+          el('td', { 'data-rotulo': 'Papel', text: PAPEIS[a.papel] }),
+          el('td', { 'data-rotulo': 'Situação' }, [el('span', { class: 'pilula ' + (a.ativo ? 'ok' : ''), text: a.fixo ? 'Garantido no código' : a.ativo ? 'Ativo' : 'Sem acesso' })]),
+          el('td', { class: 'acoes' }, a.fixo ? [] : [el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', onclick: function () { editarAcesso(a); } }, [icone('edit', 15), 'Editar'])])
+        ]));
+      });
+    }).catch(erroApi);
+  }
+  function editarAcesso(a) {
+    var novo = !a; a = a || { papel: 'TEC', ativo: true };
+    var email = el('input', { type: 'email', maxlength: 120, value: a.email || '', placeholder: 'nome.sobrenome@aperam.com', readonly: novo ? null : true });
+    var nome = el('input', { type: 'text', maxlength: 120, value: a.nome || '' });
+    var papel = grupoOpcoes('papel', [{ valor: 'TEC', rotulo: PAPEIS.TEC }, { valor: 'ADM', rotulo: PAPEIS.ADM }]);
+    $$('input', papel).forEach(function (r) { r.checked = r.value === a.papel; });
+    var ativo = el('input', { type: 'checkbox' }); ativo.checked = a.ativo;
+    var corpo = el('div', { class: 'linha-campos' }, [
+      campoBloco({ campo: 'email', rotulo: 'E-mail', obrig: true }, email),
+      campoBloco({ campo: 'nome', rotulo: 'Nome', obrig: true }, nome),
+      campoBloco({ campo: 'papel', rotulo: 'Papel', obrig: true, ajuda: 'Administradores veem os indicadores por examinador e alteram cadastros e acessos.' }, papel),
+      el('label', { class: 'c-12 linha-flex' }, [ativo, 'Pode entrar no app'])
+    ]);
+    modal(novo ? 'Novo acesso' : 'Editar acesso', corpo, [
+      { texto: 'Cancelar' },
+      { texto: 'Salvar', classe: 'btn-primario', manter: true, acao: function (fechar, botao) {
+        botao.disabled = true;
+        api('api_salvarAcesso', { novo: novo, email: email.value.trim(), nome: nome.value, papel: valorRadio(corpo, 'papel'), ativo: ativo.checked })
+          .then(function () { fechar(); avisar('Acesso salvo.', 'ok'); carregarAcessos(); })
+          .catch(function (e) { botao.disabled = false; if (e.erros) marcarErros(corpo, e.erros); else erroApi(e); });
+      } }
+    ]);
+  }
+
+  var carregadores = { tecnicos: carregarTecnicos, empregados: carregarEmpregados, empresas: carregarListaEmpresas, acessos: carregarAcessos };
   var abaAtual = 'tecnicos';
   function mostrarAba(nome) {
     abaAtual = nome;
@@ -166,9 +346,13 @@
   Telas.cadastros = {
     iniciar: function () {
       $$('#view-cadastros .abas button').forEach(function (b) { b.addEventListener('click', function () { mostrarAba(b.dataset.aba); }); });
-      if (Estado.admin) $('#tecNovo').classList.remove('oculto');
-      else $('#tecAviso').textContent = 'Somente o responsável pode incluir ou alterar técnicos.';
+      if (Estado.admin) ['#tecNovo', '#empImportar', '#empresaAcoes', '#abaAcessos'].forEach(function (s) { $(s).classList.remove('oculto'); });
+      else $('#tecAviso').textContent = 'Somente administradores podem incluir ou alterar técnicos.';
       $('#tecNovo').addEventListener('click', function () { editarTecnico(null); });
+      $('#empImportar').addEventListener('click', importar);
+      $('#empresaNova').addEventListener('click', function () { editarEmpresa(null); });
+      $('#empresaUnificar').addEventListener('click', unificarEmpresas);
+      $('#aceNovo').addEventListener('click', function () { editarAcesso(null); });
       $('#empNovo').addEventListener('click', function () { editarEmpregado(null); });
       $('#empTermo').addEventListener('input', function () { clearTimeout(empTimer); empTimer = setTimeout(function () { empPagina = 1; carregarEmpregados(); }, 300); });
       $('#empAnt').addEventListener('click', function () { if (empPagina > 1) { empPagina--; carregarEmpregados(); } });

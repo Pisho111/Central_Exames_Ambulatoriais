@@ -57,6 +57,50 @@ var PD4503_DATAS = ['filtro1Data', 'filtro2Data', 'adaptacaoData', 'medEspiromet
   'dataProximoTeste', 'dataProximaEspirometria', 'dataAvaliacao'];
 var PD4503_ROTULO_RESULTADO = { SATISFATORIO: 'Satisfatório', DEFICIENTE: 'Deficiente' };
 
+/**
+ * Campos de preenchimento obrigatório (definição do responsável, 28/12/2026: todos).
+ * Condicionais: só são exigidos quando se aplicam às respostas dadas.
+ * - filtros: dispensados em respirador descartável (sem manutenção/PFF); "N/A" no modelo dispensa a data.
+ * - adaptação: é avaliada após 7 dias de uso; se iniciada, exige os três campos.
+ * - assinaturaEmpregado: vazia, recebe o nome do empregado (regra do original).
+ * A mesma regra existe em ui/form_PD4503.html (equivalência coberta pelos testes locais).
+ */
+var PD4503_OBRIGATORIOS = ['ramal', 'setor', 'funcao', 'tipoSensitivo',
+  'respValvula', 'respModelo', 'respCA', 'respTipo', 'respTamanho',
+  'bombeadas', 'correcaoVisao', 'pressaoPositiva', 'pressaoNegativa', 'resultadoVedacao',
+  'exercicio1', 'exercicio2', 'exercicio3', 'exercicio4', 'exercicio5', 'exercicio6', 'exercicio7',
+  'comentarios', 'agentesRisco', 'horasDia', 'diasSemana', 'esforcoFisico', 'aceitacao', 'operadorMatricula',
+  'medDeformidades', 'medDoencasPulmonares', 'medDoencasCardiovasculares', 'medDoencasNeurologicas',
+  'medAlteracoesPsiquiatricas', 'medOutro', 'medEspirometria', 'resultadoMedico',
+  'dataProximoTeste', 'dataProximaEspirometria', 'cidade', 'dataAvaliacao', 'medicoNome'];
+
+/**
+ * Parte médica. Pode ser deixada para depois (campo medDepois = SIM, que não é gravado):
+ * o exame entra em Pendências até ser completado. Preenchida agora, é toda obrigatória.
+ */
+var PD4503_MEDICOS = ['medDeformidades', 'medDoencasPulmonares', 'medDoencasCardiovasculares', 'medDoencasNeurologicas',
+  'medAlteracoesPsiquiatricas', 'medOutro', 'medEspirometria', 'medEspirometriaData', 'medEspirometriaResultado',
+  'medEspirometriaDescricao', 'resultadoMedico', 'tipoRestricao', 'dataProximoTeste', 'dataProximaEspirometria',
+  'cidade', 'dataAvaliacao', 'medicoNome'];
+var PD4503_ADAPTACAO = ['adaptacaoResultado', 'adaptacaoData', 'adaptacaoAssinatura'];
+
+function pd4503Obrigatorios_(c) {
+  var depois = c.medDepois === 'SIM';
+  var r = PD4503_OBRIGATORIOS.filter(function (k) { return !depois || PD4503_MEDICOS.indexOf(k) === -1; });
+  function na(v) { return /^n\s*\/?\s*a$/i.test(String(v || '').trim()); }
+  if (c.tipoSensitivo === 'OUTRO') r.push('tipoSensitivoOutro');
+  if (c.respTipo === 'SEM_MANUTENCAO') r.push('respPff');
+  if (c.respTipo !== 'SEM_MANUTENCAO' && !c.respPff) {
+    r.push('filtro1Modelo', 'filtro1CA', 'filtro2Modelo', 'filtro2CA');
+    if (!na(c.filtro1Modelo)) r.push('filtro1Data');
+    if (!na(c.filtro2Modelo)) r.push('filtro2Data');
+  }
+  if (!depois && c.medEspirometria === 'SIM') r.push('medEspirometriaData', 'medEspirometriaResultado', 'medEspirometriaDescricao');
+  if (!depois && c.resultadoMedico && c.resultadoMedico !== 'SEM_RESTRICOES') r.push('tipoRestricao');
+  if (c.adaptacaoResultado || c.adaptacaoData || c.adaptacaoAssinatura) r.push('adaptacaoResultado', 'adaptacaoData', 'adaptacaoAssinatura');
+  return r;
+}
+
 function MODULO_PD4503_() {
   return {
     id: 'PD4503',
@@ -65,6 +109,7 @@ function MODULO_PD4503_() {
     descricao: 'Ensaio de Vedação Qualitativo de EPR — documento PD 4503',
     cor: 'ved',
     icone: 'shield',
+    horaAutomatica: true,
     prefixoId: 'VED',
     pastaDrive: 'Ensaios de Vedação',
     rotuloArquivo: 'ENSAIO DE VEDACAO',
@@ -78,7 +123,9 @@ function MODULO_PD4503_() {
 
     validar: function (p) {
       p = p || {};
-      var c = p.campos || {};
+      var c = Object.assign({}, p.campos);
+      var depois = c.medDepois === 'SIM';
+      if (depois) PD4503_MEDICOS.forEach(function (k) { c[k] = ''; });
       var v = new Validador_();
       v.data('data', 'Data do ensaio', p.data, { obrigatorio: true, naoFutura: true });
       v.valores.hora = agoraHoraTexto_(); // o PD 4503 não registra hora; usa o horário do registro
@@ -134,6 +181,12 @@ function MODULO_PD4503_() {
       texto('cidade', 'Cidade', 80);
       data('dataAvaliacao', 'Data da avaliação');
       texto('medicoNome', 'Nome do médico', 120);
+
+      var comErro = {};
+      v.erros.forEach(function (e) { comErro[e.campo] = true; });
+      pd4503Obrigatorios_(Object.assign({ medDepois: depois ? 'SIM' : '' }, campos)).forEach(function (k) {
+        if (!campos[k] && !comErro[k]) v.erro(k, 'Preenchimento obrigatório.');
+      });
 
       v.valores.resultado = campos.resultadoVedacao ? PD4503_ROTULO_RESULTADO[campos.resultadoVedacao] : '';
       v.valores.campos = campos;

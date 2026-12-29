@@ -6,9 +6,12 @@
   <title><?= app.nome ?></title>
   <?!= include('ui/Style') ?>
   <?!= include('ui/App.js') ?>
+  <?!= include('ui/Planilha') ?>
 </head>
-<body>
+<body class="sem-usuario">
+  <?!= include('ui/Identificacao') ?>
   <div class="app">
+    <div class="fundo-menu" id="fundoMenu"></div>
     <aside class="sidebar" aria-label="Navegação principal">
       <div class="marca">
         <div class="marca-simbolo" aria-hidden="true">CEO</div>
@@ -18,30 +21,37 @@
         <button data-rota="inicio" title="Início"><i data-icone="home"></i><span>Início</span></button>
         <button data-rota="novo" title="Novo exame"><i data-icone="plus"></i><span>Novo exame</span></button>
         <button data-rota="historico" title="Histórico"><i data-icone="history"></i><span>Histórico</span></button>
+        <button data-rota="pendencias" title="Pendências"><i data-icone="clock"></i><span>Pendências</span><em class="contagem oculto" id="navPendencias"></em></button>
         <button data-rota="cadastros" title="Cadastros"><i data-icone="users"></i><span>Cadastros</span></button>
       </nav>
       <div class="sidebar-rodape">
-        <div class="nav"><button class="recolher" id="btnRecolher" title="Recolher menu"><i data-icone="chevrons"></i><span>Recolher</span></button></div>
+        <div class="nav"><button class="recolher" id="btnRecolher" type="button"><i data-icone="chevrons"></i><span id="txtRecolher">Recolher</span></button></div>
         <div class="versao">Versão <?= app.versao ?></div>
       </div>
     </aside>
 
     <main class="main">
       <header class="topbar">
-        <button class="btn btn-fantasma btn-icone menu-movel" id="btnMenu" aria-label="Abrir menu"><i data-icone="menu"></i></button>
+        <button class="btn btn-fantasma btn-icone" id="btnMenu" type="button" aria-label="Expandir ou recolher o menu" title="Expandir ou recolher o menu"><i data-icone="menu"></i></button>
         <div>
           <h1 id="tituloPagina">Início</h1>
           <div class="sub" id="subtituloPagina"></div>
         </div>
         <div class="espaco"></div>
         <span class="pilula" id="dataHoje"></span>
+        <button class="btn btn-fantasma btn-icone btn-tema" type="button"></button>
+        <div class="usuario-atual">
+          <span class="avatar" id="usuarioIniciais" aria-hidden="true"></span>
+          <div class="quem"><b id="usuarioNome"></b><span id="usuarioPapel"></span></div>
+          <button class="btn btn-sm" id="btnTrocarUsuario" type="button">Trocar usuário</button>
+        </div>
       </header>
 
       <div class="conteudo">
-        <div id="alertaConfig" class="alerta-config oculto"></div>
         <?!= include('ui/Dashboard') ?>
         <?!= include('ui/NovoExame') ?>
         <?!= include('ui/Historico') ?>
+        <?!= include('ui/Pendencias') ?>
         <?!= include('ui/Cadastros') ?>
         <section class="view oculto" id="view-formulario" data-titulo="Novo exame"></section>
       </div>

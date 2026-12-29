@@ -122,7 +122,7 @@ var TESTES_ETAPAS_ = {
     check('Toxicológico salvo', tox.ok && tox.pdf, tox.id);
     verificarPdfDoExame_(check, tox.id, 2, 'Toxicológico');
     var det = buscarPorChave_('TOX_Dados', 'ID_Exame', tox.id);
-    check('TOX_Dados vinculado pelo ID', !!det && Number(det.Temperatura_C) === 35.5);
+    check('TOX_Dados vinculado pelo ID', !!det && Number(det.Temperatura_C) === 35.5 && String(det.Temperatura_Texto) === '35,5');
 
     var etil = salvarExame_('ETILOMETRO', {
       teste: true, empregado: testeEmpregadoComId_(1), tecnicoId: t.id, motivo: 'Rotina', data: hoje, hora: '10:15', resultado: 'Apto',
@@ -130,6 +130,7 @@ var TESTES_ETAPAS_ = {
     });
     check('Etilômetro salvo', etil.ok && etil.pdf, etil.id);
     verificarPdfDoExame_(check, etil.id, 2, 'Etilômetro');
+    check('Etilômetro reconhece o Toxicológico do mesmo dia', etil.par && etil.par.tipo === 'TOXICOLOGICO' && !!etil.par.pdf, etil.par && etil.par.id);
     check('ETIL_Dados vinculado pelo ID', !!buscarPorChave_('ETIL_Dados', 'ID_Exame', etil.id));
 
     var ved = salvarExame_('PD4503', {
@@ -138,7 +139,11 @@ var TESTES_ETAPAS_ = {
                 respModelo: 'TESTE', respCA: '000', respTipo: 'MEIA_FACE', respPff: 'PFF2', respTamanho: 'M', bombeadas: '10',
                 correcaoVisao: 'NA', pressaoPositiva: 'SATISFATORIO', pressaoNegativa: 'SATISFATORIO', resultadoVedacao: 'SATISFATORIO',
                 exercicio1: 'SIM', exercicio2: 'SIM', exercicio3: 'SIM', exercicio4: 'SIM', exercicio5: 'SIM', exercicio6: 'SIM', exercicio7: 'SIM',
-                comentarios: 'Registro de teste da CEO', horasDia: '8', diasSemana: '5', esforcoFisico: 'NAO', aceitacao: 'APROVADO' }
+                comentarios: 'Registro de teste da CEO', agentesRisco: 'TESTE', horasDia: '8', diasSemana: '5', esforcoFisico: 'NAO',
+                aceitacao: 'APROVADO', operadorMatricula: 'TESTE', medDeformidades: 'NAO', medDoencasPulmonares: 'NAO',
+                medDoencasCardiovasculares: 'NAO', medDoencasNeurologicas: 'NAO', medAlteracoesPsiquiatricas: 'NAO', medOutro: 'Nenhum',
+                medEspirometria: 'NAO', resultadoMedico: 'SEM_RESTRICOES', dataProximoTeste: hoje, dataProximaEspirometria: hoje,
+                cidade: 'Timóteo', dataAvaliacao: hoje, medicoNome: 'TESTE Médico Fictício' }
     });
     check('Ensaio de Vedação salvo', ved.ok && ved.pdf, ved.id);
     verificarPdfDoExame_(check, ved.id, 1, 'Ensaios de Vedação');

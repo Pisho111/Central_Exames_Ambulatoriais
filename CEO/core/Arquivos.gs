@@ -4,7 +4,9 @@
  * CEA/<Pasta do tipo>/<AAAA>/<MM - Mês>/NOME - TIPO - DD-MM-AAAA - ID.pdf
  * - A data usada é a data do exame.
  * - Subpastas criadas sob demanda, com lock (evita pastas duplicadas).
- * - Nunca sobrescreve, move, renomeia ou exclui arquivos.
+ * - Nunca sobrescreve, move ou exclui arquivos. O conteúdo dos PDFs não é alterado.
+ * - Exame corrigido ou cancelado: o PDF que perdeu a validade continua na pasta e
+ *   só ganha SUBSTITUIDO ou CANCELADO no início do nome.
  * - Não altera compartilhamento: os PDFs herdam o acesso restrito da pasta.
  * - Registros de teste vão para CEA/_Testes CEO/... (mesma estrutura).
  */
@@ -39,6 +41,18 @@ function pastaDestino_(pastaTipo, dataTexto, teste) {
     var ano = obterOuCriarPasta_(tipo, String(p.a));
     return obterOuCriarPasta_(ano, nomePastaMes_(p.m));
   });
+}
+
+/** Marca no nome um PDF que perdeu a validade. Falha aqui não interrompe a operação. */
+function marcarArquivoPdf_(idArquivo, marca) {
+  if (!idArquivo) return;
+  try {
+    var a = DriveApp.getFileById(String(idArquivo));
+    if (a.getName().indexOf(marca + ' - ') !== 0) a.setName(marca + ' - ' + a.getName());
+  } catch (e) {
+    console.error('Falha ao marcar o PDF ' + idArquivo + ': ' + e);
+    registrarLog_('FALHA_MARCAR_PDF', 'Arquivo', String(idArquivo), marca);
+  }
 }
 
 /** Salva o PDF sem sobrescrever: se o nome já existir, acrescenta (2), (3)... */

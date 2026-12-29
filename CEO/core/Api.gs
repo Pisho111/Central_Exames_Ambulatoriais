@@ -22,11 +22,15 @@ function api_inicializar() {
   return executarApi_('inicializar', function () {
     if (!planilhaConfigurada_()) {
       if (!ehAdmin_()) throw new ErroNegocio_('A CEO ainda não foi configurada. Peça ao responsável para abrir o sistema uma vez.');
-      configurarPlanilha(); // primeira abertura pelo responsável: cria só as abas que faltam
+      configurarPlanilha_(); // primeira abertura pelo responsável: cria só as abas que faltam
+    } else if (estruturaDesatualizada_()) {
+      configurarPlanilha_(); // versão nova do app: acrescenta abas e colunas que faltam
     }
     return {
       app: { nome: CEO.NOME_APP, versao: CEO.VERSAO },
       admin: ehAdmin_(),
+      usuario: { email: usuarioAtual_(), nome: ehAdmin_() ? nomeDoAcesso_(usuarioAtual_()) : '' },
+      prazoAlteracaoH: CEO.PRAZO_ALTERACAO_H,
       hoje: hojeTexto_(),
       agora: agoraHoraTexto_(),
       modulos: modulosPublicos_(),
@@ -46,6 +50,47 @@ function api_listarEmpregados(termo, pagina, tamanho) {
 function api_salvarEmpregado(dados) {
   return executarApi_('salvarEmpregado', function () {
     return comLock_(function () { return salvarEmpregadoInterno_(dados); });
+  });
+}
+
+/** Índice leve (ID, nome, AC, R3, empresa) para pesquisa instantânea no navegador. */
+function api_indiceEmpregados() {
+  return executarApi_('indiceEmpregados', function () { return indiceEmpregados_(); });
+}
+
+function api_obterEmpregado(id) {
+  return executarApi_('obterEmpregado', function () { return obterEmpregado_(limparTexto_(id)); });
+}
+
+function api_importarEmpregados(linhas, opcoes) {
+  return executarApi_('importarEmpregados', function () {
+    exigirAdmin_();
+    return comLock_(function () { return importarEmpregados_(linhas, opcoes); });
+  });
+}
+
+function api_salvarEmpresa(dados) {
+  return executarApi_('salvarEmpresa', function () {
+    exigirAdmin_();
+    return comLock_(function () { return salvarEmpresa_(dados); });
+  });
+}
+
+function api_unificarEmpresas(idDestino, idsOrigem) {
+  return executarApi_('unificarEmpresas', function () {
+    exigirAdmin_();
+    return comLock_(function () { return unificarEmpresas_(idDestino, idsOrigem); });
+  });
+}
+
+function api_listarAcessos() {
+  return executarApi_('listarAcessos', function () { exigirAdmin_(); return listarAcessos_(); });
+}
+
+function api_salvarAcesso(dados) {
+  return executarApi_('salvarAcesso', function () {
+    exigirAdmin_();
+    return comLock_(function () { return salvarAcesso_(dados); });
   });
 }
 
@@ -71,6 +116,37 @@ function api_salvarExame(tipo, payload) {
   return executarApi_('salvarExame', function () { return salvarExame_(tipo, payload); });
 }
 
+/** Confirma se um envio chegou a ser gravado (queda de conexão). null = não gravado. */
+function api_verificarEnvio(chave) {
+  return executarApi_('verificarEnvio', function () { return verificarEnvio_(chave); });
+}
+
+function api_obterExame(idExame) {
+  return executarApi_('obterExame', function () { return obterExameParaEdicao_(limparTexto_(idExame)); });
+}
+
+/** `autorId`: técnico identificado na tela inicial (contas compartilhadas). */
+function api_corrigirExame(idExame, payload, motivo, autorId) {
+  return executarApi_('corrigirExame', function () { return corrigirExame_(limparTexto_(idExame), payload, motivo, autorId); });
+}
+
+function api_cancelarExame(idExame, motivo, autorId) {
+  return executarApi_('cancelarExame', function () { return cancelarExame_(limparTexto_(idExame), motivo, autorId); });
+}
+
+function api_completarExame(idExame, parte, campos, autorId, chave) {
+  return executarApi_('completarExame', function () { return completarExame_(limparTexto_(idExame), parte, campos, autorId, chave); });
+}
+
+function api_pendencias() {
+  return executarApi_('pendencias', function () { return pendencias_(); });
+}
+
+/** Biblioteca que junta dois PDFs (assets/PdfLib.html, em base64). Só é enviada quando usada. */
+function api_bibliotecaPdf() {
+  return executarApi_('bibliotecaPdf', function () { return HtmlService.createHtmlOutputFromFile('assets/PdfLib').getContent(); });
+}
+
 function api_regerarPdf(idExame) {
   return executarApi_('regerarPdf', function () { return regerarPdfExame_(limparTexto_(idExame)); });
 }
@@ -81,6 +157,10 @@ function api_obterPdf(idExame) {
 
 function api_consultarHistorico(filtros, pagina, tamanho) {
   return executarApi_('consultarHistorico', function () { return consultarHistorico_(filtros, pagina, tamanho); });
+}
+
+function api_exportarHistorico(filtros) {
+  return executarApi_('exportarHistorico', function () { exigirAdmin_(); return exportarHistorico_(filtros); });
 }
 
 function api_dashboard(filtros) {

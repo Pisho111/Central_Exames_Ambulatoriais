@@ -51,7 +51,8 @@ function criarContexto() {
   const ctx = {
     console, Utilities, Date: FakeDate,
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
-    Session: { getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => '' }) }
+    CacheService: { getScriptCache: () => ({ get: () => null, getAll: () => ({}), put() {}, putAll() {}, remove() {} }) },
+    Session: { getActiveUser: () => ({ getEmail: () => ctx.__email || '' }), getEffectiveUser: () => ({ getEmail: () => 'dona.conta@aperam.com' }) }
   };
   vm.createContext(ctx);
   return ctx;
@@ -59,7 +60,8 @@ function criarContexto() {
 
 /* ---------- 1. Sintaxe ---------- */
 console.log('\n1. Sintaxe');
-const arquivosGs = listar(RAIZ, '.gs');
+// As contas reais ficam fora dos testes: entram as fictícias no lugar.
+const arquivosGs = listar(RAIZ, '.gs').filter(f => path.basename(f) !== 'ContasLocais.gs').concat(path.join(__dirname, 'contas_teste.js'));
 const ctx = criarContexto();
 arquivosGs.forEach(f => teste('carrega ' + path.relative(RAIZ, f), () => {
   vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f });
@@ -149,6 +151,55 @@ teste('paginar_ limita tamanho e ajusta página', () => {
   const p = g.paginar_(Array.from({ length: 45 }, (_, i) => i), 9, 20);
   igual([p.pagina, p.paginas, p.total, p.itens.length], [3, 3, 45, 5]);
   igual(g.paginar_([1, 2], 1, 1000).tamanho, 100);
+});
+
+/* ---------- 2b. Papéis por e-mail e sigilo do volume por examinador ---------- */
+console.log('\n2b. Papéis e sigilo');
+function como(email, fn) { ctx.__email = email; try { return fn(); } finally { ctx.__email = ''; } }
+const ADMINS = ['dona.conta@aperam.com', 'bruno.admin@aperam.com', 'CARLA.ADMIN@aperam.com'];
+const TECNICOS = ['recepcao.teste@aperam.com', 'tecnicos.teste@aperam.com'];
+teste('as contas de ADMIN_EMAILS são administradoras e têm acesso', () => {
+  ADMINS.forEach(e => igual(como(e, () => [g.ehAdmin_(), g.acessoPermitido_()]), [true, true], e));
+});
+teste('contas de técnicos têm acesso, mas não são administradoras', () => {
+  TECNICOS.forEach(e => igual(como(e, () => [g.ehAdmin_(), g.acessoPermitido_()]), [false, true], e));
+});
+teste('outros e-mails e conta não informada não entram', () => {
+  ['alguem@aperam.com', ''].forEach(e => igual(como(e, () => [g.ehAdmin_(), g.acessoPermitido_()]), [false, false], e));
+});
+const LINHAS = [
+  { ID_Exame: 'TOX-1', Tipo: 'TOXICOLOGICO', Data_Exame: '10/12/2026', Hora_Exame: '09:00', Empregado_ID: 'EMP000001', Tecnico_ID: 'TEC001', Tecnico_Nome: 'A', Resultado: 'Apto', PDF_ID: 'p1', PDF_Link: 'u1', PDF_Nome: 'n1', Teste: '' },
+  { ID_Exame: 'ETI-1', Tipo: 'ETILOMETRO', Data_Exame: '09/12/2026', Hora_Exame: '09:00', Empregado_ID: 'EMP000001', Tecnico_ID: 'TEC002', Tecnico_Nome: 'B', Resultado: 'Apto', Teste: '' }
+];
+function comLinhas(fn) { const o = ctx.lerTodos_; ctx.lerTodos_ = () => LINHAS; try { return fn(); } finally { ctx.lerTodos_ = o; } }
+teste('dashboard: volume por examinador só vai para administradores', () => {
+  comLinhas(() => {
+    igual(como(ADMINS[1], () => g.dashboard_({}).examinadores.length), 2);
+    TECNICOS.forEach(e => igual(como(e, () => JSON.stringify(g.dashboard_({})).indexOf('xaminador')), -1, e));
+  });
+});
+teste('histórico: filtro por examinador é ignorado para técnicos', () => {
+  comLinhas(() => {
+    igual(como(ADMINS[0], () => g.consultarHistorico_({ tecnicoId: 'TEC001' }, 1, 20).total), 1);
+    igual(como(TECNICOS[0], () => g.consultarHistorico_({ tecnicoId: 'TEC001' }, 1, 20).total), 2);
+  });
+});
+teste('exame complementar: reconhece só o do mesmo empregado, na mesma data', () => {
+  comLinhas(() => {
+    const etil = g.MODULO_ETILOMETRO_(), tox = g.MODULO_TOXICOLOGICO_(), ved = g.MODULO_PD4503_();
+    const ex = (id, data, t) => ({ empregado: { id }, data, teste: !!t });
+    igual(g.exameParDoDia_(etil, ex('EMP000001', '10/12/2026')), { id: 'TOX-1', tipo: 'TOXICOLOGICO', tipoNome: 'Toxicológico', pdf: { id: 'p1', url: 'u1', nome: 'n1' } });
+    igual(g.exameParDoDia_(tox, ex('EMP000001', '10/12/2026')), null, 'data diferente');
+    igual(g.exameParDoDia_(etil, ex('EMP000002', '10/12/2026')), null, 'outro empregado');
+    igual(g.exameParDoDia_(etil, ex('EMP000001', '10/12/2026', true)), null, 'teste não se mistura com real');
+    igual(g.exameParDoDia_(ved, ex('EMP000001', '10/12/2026')), null, 'vedação não tem par');
+  });
+});
+teste('cadastro do empregado só é regravado quando muda', () => {
+  const a = { ID: 'EMP1', Nome: 'X', Registro_AC: '1', R3: '2', Data_Nascimento: '01/01/1990', Empresa: 'E', Contato: '' };
+  const n = { nome: 'X', registroAC: '1', r3: '2', dataNascimento: '01/01/1990', empresa: 'E', contato: '' };
+  igual(g.empregadoMudou_(a, n), false);
+  igual(g.empregadoMudou_(a, Object.assign({}, n, { empresa: 'F' })), true);
 });
 
 /* ---------- 3. Drive ---------- */
@@ -273,15 +324,49 @@ function payloadCeo(o) {
   g.PD4503_DATAS.forEach(k => { campos[k] = br(o[k]); });
   return { data: br(o.dataEnsaio), campos };
 }
+/** Todos os campos obrigatórios preenchidos (filtro 2 não usado = N/A). */
+function formularioPreenchido() {
+  return Object.assign(formularioOriginalCompleto(), {
+    filtro2Modelo: 'N/A', filtro2CA: 'N/A', respPff: '', exercicio5: 'SIM', medOutro: 'Nenhum',
+    tipoRestricao: 'Teste', dataProximaEspirometria: '2027-11-30', cidade: 'Timóteo', dataAvaliacao: '2026-12-10'
+  });
+}
+function errosPD(alteracoes) {
+  return g.MODULO_PD4503_().validar(payloadCeo(Object.assign(formularioPreenchido(), alteracoes))).erros.map(e => e.campo).sort();
+}
+teste('PD 4503: cada campo obrigatório vazio é recusado', () => {
+  igual(errosPD({}), []);
+  g.PD4503_OBRIGATORIOS.forEach(k => verdade(errosPD({ [k]: '' }).indexOf(k) !== -1, k + ' vazio foi aceito'));
+  verdade(g.MODULO_PD4503_().validar({}).erros.length >= g.PD4503_OBRIGATORIOS.length + 1);
+});
+teste('PD 4503: campos condicionais', () => {
+  igual(errosPD({ filtro1Modelo: '', filtro1CA: '', filtro1Data: '' }), ['filtro1CA', 'filtro1Data', 'filtro1Modelo']);
+  igual(errosPD({ respTipo: 'SEM_MANUTENCAO', respPff: 'PFF2', filtro1Modelo: '', filtro1CA: '', filtro1Data: '', filtro2Modelo: '', filtro2CA: '' }), []);
+  igual(errosPD({ respTipo: 'SEM_MANUTENCAO' }), ['respPff']);
+  igual(errosPD({ medEspirometria: 'NAO', medEspirometriaData: '', medEspirometriaResultado: '', medEspirometriaDescricao: '' }), []);
+  igual(errosPD({ medEspirometriaData: '' }), ['medEspirometriaData']);
+  igual(errosPD({ tipoRestricao: '' }), ['tipoRestricao']);
+  igual(errosPD({ resultadoMedico: 'SEM_RESTRICOES', tipoRestricao: '' }), []);
+  igual(errosPD({ adaptacaoResultado: '', adaptacaoData: '', adaptacaoAssinatura: '' }), []);
+  igual(errosPD({ adaptacaoAssinatura: '' }), ['adaptacaoAssinatura']);
+});
+teste('PD 4503: tela e servidor exigem os mesmos campos', () => {
+  const js = [...fs.readFileSync(path.join(RAIZ, 'ui', 'form_PD4503.html'), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1];
+  const nav = { Formularios: {} }; vm.createContext(nav); vm.runInContext(js, nav);
+  [{}, { tipoSensitivo: 'OUTRO' }, { respTipo: 'SEM_MANUTENCAO' }, { respTipo: 'MEIA_FACE' }, { respTipo: 'MEIA_FACE', respPff: 'PFF1' },
+    { filtro1Modelo: 'n/a', filtro2Modelo: 'NA' }, { medEspirometria: 'SIM' }, { medEspirometria: 'NAO' }, { resultadoMedico: 'RESTRICOES' },
+    { resultadoMedico: 'SEM_RESTRICOES' }, { adaptacaoData: '10/12/2026' }]
+    .forEach(c => igual(nav.Formularios.PD4503.obrigatorios(c), g.pd4503Obrigatorios_(c), JSON.stringify(c)));
+});
 teste('validação aceita o formulário completo', () => {
-  const v = g.MODULO_PD4503_().validar(payloadCeo(formularioOriginalCompleto()));
+  const v = g.MODULO_PD4503_().validar(payloadCeo(formularioPreenchido()));
   igual(v.erros, []);
   igual(v.valores.resultado, 'Satisfatório');
 });
 teste('validação replica as regras do original', () => {
-  const o = formularioOriginalCompleto(); o.tipoSensitivoOutro = '';
+  const o = formularioPreenchido(); o.tipoSensitivoOutro = '';
   igual(g.MODULO_PD4503_().validar(payloadCeo(o)).erros.map(e => e.campo), ['tipoSensitivoOutro']);
-  const p = payloadCeo(formularioOriginalCompleto()); p.campos.resultadoVedacao = '';
+  const p = payloadCeo(formularioPreenchido()); p.campos.resultadoVedacao = '';
   igual(g.MODULO_PD4503_().validar(p).erros.map(e => e.campo), ['resultadoVedacao']);
 });
 teste('objeto `record` do adaptador = objeto do original (mesmos dados)', () => {
@@ -301,6 +386,243 @@ teste('padrões do original preservados (assinatura = nome, cidade, data da aval
   const v = m.validar(payloadCeo(o));
   const r = m.dadosDoPdf({ data: '10/12/2026', empregado: { nome: o.nome, r3: o.r3 }, tecnico: { nome: 'T' }, campos: v.valores.campos });
   igual([r.assinaturaEmpregado, r.cidade, r.dataAvaliacao, r.dataAvaliacaoPt], [o.nome, 'Timóteo', '2026-12-10', '10/12/2026']);
+});
+
+/* ---------- 6. Servidor completo com Google simulado ---------- */
+console.log('\n6. Servidor completo (planilha e Drive simulados)');
+const criarGasFalso = require('./gas_falso.js');
+const HORA = 3600000;
+/** App novo, com planilha vazia já configurada, um técnico e relógio controlável. */
+function novoApp() {
+  let t = new Date(2026, 11, 10, 15, 30).getTime();
+  const RealDate = Date;
+  function D(...a) { return a.length ? new RealDate(...a) : new RealDate(t); }
+  D.UTC = RealDate.UTC; D.now = () => t; D.prototype = RealDate.prototype;
+  const gas = criarGasFalso();
+  // Erros previstos (PDF simulado como indisponível) não poluem a saída.
+  const c = Object.assign({ console: Object.assign({}, console, { error(m) { if (process.env.DETALHE) console.log(m); } }), Date: D }, gas.servicos);
+  vm.createContext(c);
+  arquivosGs.forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), c, { filename: f }));
+  const app = {
+    gas, c, passar: ms => { t += ms; },
+    /** Chama a API como o navegador faria (a resposta precisa ser serializável). */
+    api(nome, ...args) {
+      c.acessosMemoria_ = null; c.planilhaCache_ = null; // cada chamada é uma execução nova
+      const r = c[nome](...JSON.parse(JSON.stringify(args)));
+      if (JSON.stringify(r).length && /\[object Date\]/.test(JSON.stringify(r, (k, v) => v))) throw new Error('Date na resposta');
+      return JSON.parse(JSON.stringify(r));
+    },
+    ok(nome, ...args) { const r = app.api(nome, ...args); if (!r.ok) throw new Error(nome + ': ' + JSON.stringify(r)); return r.dados; },
+    erro(nome, ...args) { const r = app.api(nome, ...args); if (r.ok) throw new Error(nome + ' deveria falhar'); return r; },
+    como(email) { gas.email = email; return app; }
+  };
+  app.ok('api_inicializar');
+  app.tec = app.ok('api_salvarTecnico', { nome: 'TESTE Técnico A', coren: '111' }).id;
+  app.tec2 = app.ok('api_salvarTecnico', { nome: 'TESTE Técnico B', coren: '222' }).id;
+  return app;
+}
+const EMP = n => ({ nome: 'Pessoa ' + n, registroAC: 'AC' + n, r3: 'R' + n, dataNascimento: '01/01/1990', empresa: 'Aperam S.A.', contato: '' });
+const ETI = (app, n, x) => Object.assign({ empregado: EMP(n), tecnicoId: app.tec, motivo: 'Rotina', data: '10/12/2026', hora: '09:00', resultado: 'Apto',
+  campos: { nEtilometro: '08857', valor: '0,000', nTeste: '1', ocorrencias: '' }, chave: 'chave-de-teste-' + n + '-0000' }, x);
+const CONTA = 'recepcao.teste@aperam.com';
+
+teste('repetir o mesmo envio não duplica o exame nem o empregado', () => {
+  const a = novoApp();
+  const x = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1)), y = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1));
+  igual(y.id, x.id); igual(y.pdf.id, x.pdf.id);
+  igual([a.gas.linhas('Registros').length, a.gas.linhas('ETIL_Dados').length, a.gas.linhas('Empregados').length], [1, 1, 1]);
+  igual(a.ok('api_verificarEnvio', ETI(a, 1).chave).id, x.id);
+  igual(a.ok('api_verificarEnvio', 'chave-que-nunca-chegou'), null);
+  igual(a.ok('api_verificarEnvio', ''), null);
+});
+teste('PDF gerado de novo mantém 0,000 e 35,0', () => {
+  const a = novoApp(); a.gas.falharPdf = true;
+  const e = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1)); igual(e.status, 'PDF_PENDENTE');
+  const t = a.ok('api_salvarExame', 'TOXICOLOGICO', ETI(a, 2, { campos: { temperatura: '35,0', resultadoUrina: 'negativo' } }));
+  a.gas.falharPdf = false;
+  a.ok('api_regerarPdf', e.id); igual([a.gas.ultimoPdf.dados.valor, a.gas.ultimoPdf.dados.nEtilometro], ['0,000', '08857']);
+  a.ok('api_regerarPdf', t.id); igual(a.gas.ultimoPdf.dados.temperatura, '35,0');
+  igual(a.c.numeroDigitado_('', 0, 3), '0,000'); // exame antigo, sem o texto guardado
+  a.ok('api_regerarPdf', e.id); igual(Object.keys(a.gas.arquivos).length, 2, 'não gera outro arquivo se já existe');
+});
+teste('corrigir: troca os dados, guarda a versão anterior, o motivo e o autor', () => {
+  const a = novoApp();
+  const x = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1));
+  a.como(CONTA);
+  const p = ETI(a, 1, { resultado: 'Inapto', tecnicoId: a.tec2, chave: 'chave-da-correcao-1', campos: { nEtilometro: '1', valor: '0,250', nTeste: '7', ocorrencias: '' } });
+  p.empregado = Object.assign({ id: x.empregado.id }, p.empregado);
+  igual(a.erro('api_corrigirExame', x.id, p, '', a.tec2).erros[0].campo, 'motivoAlteracao');
+  verdade(/Identifique-se/.test(a.erro('api_corrigirExame', x.id, p, 'Valor digitado errado', '').erro));
+  const y = a.ok('api_corrigirExame', x.id, p, 'Valor digitado errado', a.tec2);
+  igual([y.id, y.status], [x.id, 'CONCLUIDO']); verdade(y.pdf.id !== x.pdf.id && / - REV 1\.pdf$/.test(y.pdf.nome), y.pdf.nome);
+  const r = a.gas.linhas('Registros')[0];
+  igual([r.Resultado, r.Tecnico_ID, r.Alterado_Por, r.Motivo_Alteracao, r.Revisao], ['Inapto', a.tec, 'TESTE Técnico B (' + a.tec2 + ')', 'Valor digitado errado', 1]);
+  igual(a.gas.linhas('ETIL_Dados')[0].Valor_Texto, '0,250');
+  const h = a.gas.linhas('Alteracoes')[0], ant = JSON.parse(h.Dados_Anteriores);
+  igual([h.Acao, h.PDF_Anterior_ID, h.Usuario, ant.registro.Resultado, ant.detalhes.Valor_Texto], ['CORRIGIR', x.pdf.id, CONTA, 'Apto', '0,000']);
+  verdade(/^SUBSTITUIDO - /.test(a.gas.arquivos[x.pdf.id].nome));
+  // repetir o envio da correção não corrige duas vezes
+  igual(a.ok('api_corrigirExame', x.id, p, 'Valor digitado errado', a.tec2).pdf.id, y.pdf.id);
+  igual(a.gas.linhas('Alteracoes').length, 1);
+  igual(a.gas.linhas('Empregados').length, 1);
+});
+teste('corrigir: administrador pode trocar o examinador; hora do ensaio de vedação é mantida', () => {
+  const a = novoApp();
+  const x = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1));
+  a.ok('api_corrigirExame', x.id, ETI(a, 1, { empregado: Object.assign({ id: x.empregado.id }, EMP(1)), tecnicoId: a.tec2, chave: 'chave-da-correcao-2' }), 'Examinador errado', '');
+  igual([a.gas.linhas('Registros')[0].Tecnico_Nome, a.gas.linhas('Registros')[0].Alterado_Por], ['TESTE Técnico B', 'Dona (administrador)']);
+  const v = a.ok('api_salvarExame', 'PD4503', VED(a, 3));
+  a.passar(2 * HORA);
+  const p = VED(a, 3, { chave: 'chave-da-correcao-3' }); p.empregado.id = v.empregado.id; p.campos.setor = 'Outro';
+  a.ok('api_corrigirExame', v.id, p, 'Setor errado', '');
+  const r = a.gas.linhas('Registros').filter(l => l.ID_Exame === v.id)[0];
+  igual([r.Hora_Exame, a.gas.linhas('PD4503_Dados')[0].setor], ['15:30', 'Outro']);
+});
+teste('prazo de 24 horas vale para corrigir e cancelar, também para administrador', () => {
+  const a = novoApp();
+  const x = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1));
+  a.passar(24 * HORA); igual(a.ok('api_obterExame', x.id).alteravel, true);
+  a.passar(1000); igual(a.ok('api_consultarHistorico', {}, 1, 20).itens[0].alteravel, false);
+  verdade(/prazo/.test(a.erro('api_cancelarExame', x.id, 'Pessoa errada', '').erro));
+  verdade(/prazo/.test(a.erro('api_corrigirExame', x.id, ETI(a, 1, { chave: 'chave-fora-do-prazo' }), 'Pessoa errada', '').erro));
+});
+teste('cancelar: sai das contagens e do par do dia, mas continua no histórico', () => {
+  const a = novoApp();
+  const t = a.ok('api_salvarExame', 'TOXICOLOGICO', ETI(a, 1, { campos: { temperatura: '35', resultadoUrina: 'negativo' } }));
+  a.como(CONTA); a.ok('api_cancelarExame', t.id, 'Empregado errado', a.tec); a.como('dona.conta@aperam.com');
+  verdade(/^CANCELADO - /.test(a.gas.arquivos[t.pdf.id].nome));
+  const h = a.ok('api_consultarHistorico', {}, 1, 20).itens[0];
+  igual([h.cancelado, h.alteravel, h.alteracao.motivo], [true, false, 'Empregado errado']);
+  igual(a.ok('api_dashboard', {}).totalPeriodo, 0);
+  const e = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 9, { empregado: Object.assign({ id: t.empregado.id }, EMP(1)) }));
+  igual(e.par, null);
+  verdade(/cancelado/.test(a.erro('api_cancelarExame', t.id, 'De novo não', '').erro));
+  verdade(/cancelado/.test(a.erro('api_regerarPdf', t.id).erro));
+});
+teste('PDF que termina depois de uma correção não substitui o correto', () => {
+  const a = novoApp();
+  const x = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1));
+  const m = a.c.MODULO_ETILOMETRO_(), velho = a.c.exameDeRegistro_(a.c.buscarPorChave_('Registros', 'ID_Exame', x.id), ETI(a, 1).campos);
+  const y = a.ok('api_corrigirExame', x.id, ETI(a, 1, { empregado: Object.assign({ id: x.empregado.id }, EMP(1)), chave: 'chave-da-correcao-4' }), 'Teste de corrida', '');
+  igual(a.c.gerarEArmazenarPdf_(m, velho).id, y.pdf.id);
+  igual(a.gas.linhas('Registros')[0].PDF_ID, y.pdf.id);
+});
+
+/** Ensaio de vedação completo (campos do formulário preenchido da seção 5). */
+function VED(a, n, x, campos) {
+  return Object.assign({ empregado: EMP(n), tecnicoId: a.tec, data: '10/12/2026', campos: Object.assign(payloadCeo(formularioPreenchido()).campos, campos), chave: 'chave-de-vedacao-' + n }, x);
+}
+const SEM_ADAPT = { adaptacaoResultado: '', adaptacaoData: '', adaptacaoAssinatura: '' };
+teste('pendências: parte médica e adaptação entram, são completadas e geram novo PDF', () => {
+  const a = novoApp();
+  const v = a.ok('api_salvarExame', 'PD4503', VED(a, 1, {}, Object.assign({ medDepois: 'SIM' }, SEM_ADAPT)));
+  igual(a.gas.linhas('PD4503_Dados')[0].medicoNome, '');
+  let p = a.ok('api_pendencias');
+  igual([p.adaptacao.length, p.adaptacao[0].prevista, p.adaptacao[0].dias, p.medica.length, p.vencer.length], [1, '17/12/2026', 7, 1, 0]);
+  const med = {}; g.PD4503_MEDICOS.forEach(k => { med[k] = payloadCeo(formularioPreenchido()).campos[k]; });
+  a.como(CONTA);
+  const er = a.erro('api_completarExame', v.id, 'medica', { resultadoMedico: 'SEM_RESTRICOES' }, a.tec, 'chave-parte-medica-0');
+  verdade(er.erros.some(e => e.campo === 'medicoNome') && er.erros.every(e => g.PD4503_MEDICOS.indexOf(e.campo) !== -1));
+  a.passar(30 * 24 * HORA); // sem prazo
+  const m = a.ok('api_completarExame', v.id, 'medica', med, a.tec, 'chave-parte-medica-1');
+  igual(m.status, 'CONCLUIDO'); igual(a.gas.ultimoPdf.dados.medicoNome, 'Dr. Teste');
+  igual(a.ok('api_completarExame', v.id, 'medica', med, a.tec, 'chave-parte-medica-1').pdf.id, m.pdf.id, 'reenvio');
+  verdade(/já foi preenchida/.test(a.erro('api_completarExame', v.id, 'medica', med, a.tec, 'chave-parte-medica-2').erro));
+  igual(a.erro('api_completarExame', v.id, 'adaptacao', { adaptacaoResultado: 'APROVADO' }, a.tec, 'chave-adaptacao-000').erros.map(e => e.campo).sort(), ['adaptacaoAssinatura', 'adaptacaoData']);
+  a.ok('api_completarExame', v.id, 'adaptacao', { adaptacaoResultado: 'APROVADO', adaptacaoData: '17/12/2026', adaptacaoAssinatura: 'X' }, a.tec, 'chave-adaptacao-001');
+  p = a.ok('api_pendencias'); igual([p.adaptacao.length, p.medica.length], [0, 0]);
+  igual(a.gas.linhas('Registros')[0].Revisao, 2);
+});
+teste('a vencer: só o ensaio mais recente de cada empregado conta', () => {
+  const a = novoApp();
+  const v = a.ok('api_salvarExame', 'PD4503', VED(a, 1, { data: '01/12/2026' }, { dataProximoTeste: '20/12/2026', dataProximaEspirometria: '01/12/2026' }));
+  igual(a.ok('api_pendencias').vencer.map(x => [x.exame, x.dias]), [['Espirometria', -9], ['Ensaio de vedação', 10]]);
+  const n = VED(a, 1, { chave: 'chave-de-vedacao-nova' }, { dataProximoTeste: '10/12/2027', dataProximaEspirometria: '10/12/2027' }); n.empregado.id = v.empregado.id;
+  a.ok('api_salvarExame', 'PD4503', n);
+  igual(a.ok('api_pendencias').vencer, []);
+  a.ok('api_salvarExame', 'PD4503', VED(a, 2, {}, Object.assign({ resultadoVedacao: 'DEFICIENTE' }, SEM_ADAPT)));
+  igual(a.ok('api_pendencias').adaptacao, [], 'vedação deficiente não gera adaptação');
+});
+teste('empresas: variações de escrita viram uma só; unificar e renomear', () => {
+  const a = novoApp();
+  const emp = (n, e) => a.ok('api_salvarEmpregado', Object.assign(EMP(n), { empresa: e }));
+  emp(1, 'Aperam S.A.'); igual(emp(2, 'APERAM SA').empresa, 'Aperam S.A.'); emp(3, 'Aperam Inox'); emp(4, 'Outra');
+  const id = n => a.ok('api_listarEmpresas', '').filter(e => e.nome === n)[0].id;
+  igual(a.ok('api_listarEmpresas', '').map(e => [e.nome, e.empregados]), [['Aperam Inox', 1], ['Aperam S.A.', 2], ['Outra', 1]]);
+  a.ok('api_unificarEmpresas', id('Aperam S.A.'), [id('Aperam Inox')]);
+  igual(a.ok('api_listarEmpresas', '').map(e => [e.nome, e.empregados, e.sinonimos]), [['Aperam S.A.', 3, ['Aperam Inox']], ['Outra', 1, []]]);
+  igual(emp(5, 'aperam inox').empresa, 'Aperam S.A.', 'nome antigo leva à empresa certa');
+  a.ok('api_salvarEmpresa', { id: id('Aperam S.A.'), nome: 'Aperam South America' });
+  igual(emp(6, 'Aperam S.A.').empresa, 'Aperam South America');
+  igual(a.gas.linhas('Empregados').filter(e => e.Empresa === 'Aperam South America').length, 5);
+  verdade(/já existe/.test(a.erro('api_salvarEmpresa', { nome: 'OUTRA' }).erro));
+  a.como(CONTA); a.erro('api_unificarEmpresas', 'EPR0001', ['EPR0002']); a.erro('api_salvarEmpresa', { nome: 'Nova' });
+});
+teste('importação: confere antes, grava só ao confirmar e aponta os erros', () => {
+  const a = novoApp();
+  a.ok('api_salvarEmpregado', Object.assign(EMP(1), { contato: '99' }));
+  const lista = [EMP(2), EMP(3), Object.assign(EMP(1), { nome: 'Pessoa 1 Silva' }), Object.assign(EMP(4), { dataNascimento: 'x' }), Object.assign(EMP(5), { r3: 'R2' }), Object.assign(EMP(6), { empresa: 'Nova Ltda' })];
+  const c = a.ok('api_importarEmpregados', lista, {});
+  igual([c.novos, c.existentes, c.totalErros, c.empresasNovas, c.gravado], [3, 1, 2, ['Nova Ltda'], false]);
+  igual(c.erros.map(e => e.linha), [4, 5]);
+  igual([a.gas.linhas('Empregados').length, a.gas.linhas('Empresas').length], [1, 1], 'conferência não grava');
+  const r = a.ok('api_importarEmpregados', lista, { confirmar: true, atualizar: true });
+  igual([r.novos, r.atualizados, r.gravado], [3, 1, true]);
+  const e = a.gas.linhas('Empregados');
+  igual(e.map(x => [x.ID, x.Nome]), [['EMP000001', 'Pessoa 1 Silva'], ['EMP000002', 'Pessoa 2'], ['EMP000003', 'Pessoa 3'], ['EMP000004', 'Pessoa 6']]);
+  igual(e[0].Contato, '99', 'contato vazio não apaga');
+  a.como(CONTA); a.erro('api_importarEmpregados', lista, {});
+});
+teste('acessos: aba da planilha soma com o código, que nunca perde o acesso', () => {
+  const a = novoApp();
+  igual(a.gas.linhas('Acessos').map(x => x.Papel).sort(), ['ADM', 'ADM', 'ADM', 'TEC', 'TEC']);
+  verdade(a.ok('api_listarAcessos').every(x => x.fixo));
+  a.como('nova.pessoa@aperam.com').erro('api_inicializar');
+  a.como('dona.conta@aperam.com');
+  igual(a.erro('api_salvarAcesso', { email: 'x@gmail.com', nome: 'Fora', papel: 'ADM', novo: true }).erros[0].campo, 'email');
+  a.ok('api_salvarAcesso', { email: 'nova.pessoa@aperam.com', nome: 'Nova Pessoa', papel: 'ADM', novo: true });
+  igual([a.como('nova.pessoa@aperam.com').ok('api_inicializar').admin, a.ok('api_inicializar').usuario.nome], [true, 'Nova Pessoa']);
+  a.ok('api_salvarAcesso', { email: 'nova.pessoa@aperam.com', nome: 'Nova Pessoa', papel: 'TEC' });
+  igual(a.ok('api_inicializar').admin, false); a.erro('api_salvarAcesso', { email: 'nova.pessoa@aperam.com', nome: 'Nova Pessoa', papel: 'ADM' });
+  a.como('dona.conta@aperam.com').ok('api_salvarAcesso', { email: 'nova.pessoa@aperam.com', nome: 'Nova Pessoa', papel: 'TEC', ativo: false });
+  a.como('nova.pessoa@aperam.com').erro('api_inicializar');
+  a.como('dona.conta@aperam.com'); verdade(/garantido no código/.test(a.erro('api_salvarAcesso', { email: 'carla.admin@aperam.com', nome: 'Carla', papel: 'TEC' }).erro));
+  // aba apagada por engano: quem está no código continua entrando
+  a.gas.aba('Acessos').nome = 'Acessos apagada'; a.c.limparCacheAcessos_();
+  ADMINS.concat(TECNICOS).forEach(e => a.como(e).ok('api_inicializar'));
+});
+teste('planilha de versão anterior ganha abas e colunas sem perder dados', () => {
+  const a = novoApp();
+  a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1));
+  // desfaz a estrutura nova, como numa planilha da versão 1.0.1
+  ['Empresas', 'Acessos', 'Alteracoes'].forEach(n => { a.gas.aba(n).nome = n + '_x'; });
+  a.gas.aba('Registros').cel.forEach(l => { l.length = 23; }); a.gas.aba('ETIL_Dados').cel.forEach(l => { l.length = 5; });
+  delete a.gas.props.ESTRUTURA; Object.keys(a.gas.cache).forEach(k => delete a.gas.cache[k]);
+  a.como(CONTA).ok('api_inicializar');
+  const r = a.gas.linhas('Registros')[0];
+  igual([r.Nome, r.Chave_Envio, 'Revisao' in r, a.gas.linhas('Empresas').map(e => e.Nome), a.gas.linhas('Acessos').length], ['Pessoa 1', '', true, ['Aperam S.A.'], 5]);
+  const abas = a.gas.linhas('Registros').length; a.ok('api_inicializar'); igual(a.gas.linhas('Registros').length, abas);
+});
+teste('índice de pesquisa: em cache, sem dados sensíveis e refeito quando o cadastro muda', () => {
+  const a = novoApp();
+  a.ok('api_salvarEmpregado', EMP(1));
+  igual(a.ok('api_indiceEmpregados'), [['EMP000001', 'Pessoa 1', 'AC1', 'R1', 'Aperam S.A.']]);
+  const antes = a.gas.leituras; a.ok('api_indiceEmpregados'); igual(a.gas.leituras, antes, 'não relê a planilha');
+  a.ok('api_salvarEmpregado', EMP(2)); igual(a.ok('api_indiceEmpregados').length, 2);
+  igual(a.ok('api_obterEmpregado', 'EMP000002').dataNascimento, '01/01/1990');
+});
+teste('exportação: só administrador, com os filtros da tela', () => {
+  const a = novoApp();
+  a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1)); a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 2));
+  const x = a.ok('api_exportarHistorico', { termo: 'Pessoa 2' });
+  igual([x.linhas.length, x.linhas[0].length, x.linhas[0][4]], [1, x.cabecalhos.length, 'Pessoa 2']);
+  a.como(CONTA).erro('api_exportarHistorico', {});
+});
+teste('painel do técnico: exames de hoje e pendentes, sem examinador nem resultado', () => {
+  const a = novoApp();
+  a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 1)); a.gas.falharPdf = true; a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 2, { data: '09/12/2026' }));
+  const d = a.como(CONTA).ok('api_dashboard', {});
+  igual([d.hoje.length, d.pendentes.length], [1, 1]); verdade(!/Técnico A|Apto/.test(JSON.stringify(d)));
 });
 
 console.log('\nResultado: ' + ok + ' passaram, ' + falhas + ' falharam.\n');

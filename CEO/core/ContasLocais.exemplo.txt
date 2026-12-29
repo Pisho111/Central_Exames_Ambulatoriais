@@ -1,0 +1,9 @@
+/**
+ * core/ContasLocais.gs — contas garantidas no código.
+ * Copie para core/ContasLocais.gs e preencha antes do clasp push. O arquivo .gs não vai para o GitHub.
+ * Valem sempre, somadas às da aba Acessos (tela Cadastros › Acessos), mesmo se a planilha falhar.
+ */
+var CONTAS_LOCAIS = {
+  ADMIN_EMAILS: ['admin@empresa.com'],
+  ACESSO_EMAILS: ['conta.tecnicos@empresa.com']
+};

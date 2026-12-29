@@ -21,10 +21,67 @@
     return campoBloco({ campo: campo, rotulo: rotulo, col: opc.col || 'c-4', obrig: opc.obrig, ajuda: opc.ajuda }, i);
   }
   function grade() { return el('div', { class: 'linha-campos', style: { marginTop: '14px' } }, Array.prototype.slice.call(arguments)); }
+  /** Mesma regra de pd4503Obrigatorios_ (modulos/PD4503.gs); o servidor valida tudo de novo. */
+  var OBRIGATORIOS = ['ramal', 'setor', 'funcao', 'tipoSensitivo',
+    'respValvula', 'respModelo', 'respCA', 'respTipo', 'respTamanho',
+    'bombeadas', 'correcaoVisao', 'pressaoPositiva', 'pressaoNegativa', 'resultadoVedacao',
+    'exercicio1', 'exercicio2', 'exercicio3', 'exercicio4', 'exercicio5', 'exercicio6', 'exercicio7',
+    'comentarios', 'agentesRisco', 'horasDia', 'diasSemana', 'esforcoFisico', 'aceitacao', 'operadorMatricula',
+    'medDeformidades', 'medDoencasPulmonares', 'medDoencasCardiovasculares', 'medDoencasNeurologicas',
+    'medAlteracoesPsiquiatricas', 'medOutro', 'medEspirometria', 'resultadoMedico',
+    'dataProximoTeste', 'dataProximaEspirometria', 'cidade', 'dataAvaliacao', 'medicoNome'];
+  var MEDICOS = ['medDeformidades', 'medDoencasPulmonares', 'medDoencasCardiovasculares', 'medDoencasNeurologicas',
+    'medAlteracoesPsiquiatricas', 'medOutro', 'medEspirometria', 'medEspirometriaData', 'medEspirometriaResultado',
+    'medEspirometriaDescricao', 'resultadoMedico', 'tipoRestricao', 'dataProximoTeste', 'dataProximaEspirometria',
+    'cidade', 'dataAvaliacao', 'medicoNome'];
+  var ADAPTACAO = ['adaptacaoResultado', 'adaptacaoData', 'adaptacaoAssinatura'];
+  /** medDepois = SIM: a parte médica fica para a tela Pendências. */
+  function obrigatorios(c) {
+    var depois = c.medDepois === 'SIM';
+    var r = OBRIGATORIOS.filter(function (k) { return !depois || MEDICOS.indexOf(k) === -1; });
+    function na(v) { return /^n\s*\/?\s*a$/i.test(String(v || '').trim()); }
+    if (c.tipoSensitivo === 'OUTRO') r.push('tipoSensitivoOutro');
+    if (c.respTipo === 'SEM_MANUTENCAO') r.push('respPff');
+    if (c.respTipo !== 'SEM_MANUTENCAO' && !c.respPff) {
+      r.push('filtro1Modelo', 'filtro1CA', 'filtro2Modelo', 'filtro2CA');
+      if (!na(c.filtro1Modelo)) r.push('filtro1Data');
+      if (!na(c.filtro2Modelo)) r.push('filtro2Data');
+    }
+    if (!depois && c.medEspirometria === 'SIM') r.push('medEspirometriaData', 'medEspirometriaResultado', 'medEspirometriaDescricao');
+    if (!depois && c.resultadoMedico && c.resultadoMedico !== 'SEM_RESTRICOES') r.push('tipoRestricao');
+    if (c.adaptacaoResultado || c.adaptacaoData || c.adaptacaoAssinatura) r.push('adaptacaoResultado', 'adaptacaoData', 'adaptacaoAssinatura');
+    return r;
+  }
+  /** Atualiza os asteriscos conforme as respostas. */
+  function marcarObrigatorios(ctx) {
+    var lista = obrigatorios(Formularios.PD4503.coletarCampos(ctx));
+    Object.keys(ctx.campos).concat(ctx.radiosPD || []).forEach(function (k) {
+      var rotulo = ctx.raiz.querySelector('[data-campo="' + k + '"] > label');
+      if (rotulo) rotulo.classList.toggle('obrig', lista.indexOf(k) !== -1);
+    });
+  }
+  /** Mostra os campos médicos só quando forem preenchidos agora. */
+  function mostrarMedica(ctx) {
+    if (ctx.camposMedicos) ctx.camposMedicos.classList.toggle('oculto', valorRadio(ctx.raiz, 'medDepois') !== 'NAO');
+  }
   var SIM_NAO = [['SIM', 'Sim'], ['NAO', 'Não']];
   var SAT = [['SATISFATORIO', 'Satisfatório'], ['DEFICIENTE', 'Deficiente'], ['NA', 'N/A']];
 
   Formularios.PD4503 = {
+    obrigatorios: obrigatorios,
+    /** Asteriscos na tela de completar (só uma parte do formulário). */
+    marcar: function (ctx) {
+      function m() {
+        if (ctx.parte === 'adaptacao') ADAPTACAO.forEach(function (k) { var r = ctx.raiz.querySelector('[data-campo="' + k + '"] > label'); if (r) r.classList.add('obrig'); });
+        else marcarObrigatorios(ctx);
+      }
+      ['input', 'change'].forEach(function (t) { ctx.raiz.addEventListener(t, function () { if (FormularioAtual === ctx) m(); }); });
+      m();
+    },
+    validarParte: function (parte, c) {
+      var lista = parte === 'adaptacao' ? ADAPTACAO : obrigatorios(c).filter(function (k) { return MEDICOS.indexOf(k) !== -1; });
+      return lista.filter(function (k) { return !c[k]; }).map(function (k) { return { campo: k, mensagem: 'Preenchimento obrigatório.' }; });
+    },
     secoes: [
       'empregado',
       {
@@ -66,6 +123,7 @@
             ),
             grade(opcoesPD(ctx, 'respTamanho', '3.1 Tamanho do respirador', [['P', 'P'], ['M', 'M'], ['G', 'G'], ['UNICO', 'Tamanho único']])),
             el('div', { class: 'rotulo', style: { marginTop: '16px' }, text: '3.2 Filtro(s) utilizado(s)' }),
+            el('div', { class: 'ajuda', text: 'Dispensados em respirador descartável (sem manutenção ou PFF). Se usar um só filtro, escreva N/A no modelo e no C.A. do outro.' }),
             grade(
               entradaTexto(ctx, 'filtro1Modelo', 'Filtro 1 — Modelo', { col: 'c-4', max: 70, semContador: true }),
               entradaTexto(ctx, 'filtro1CA', 'Filtro 1 — C.A.', { col: 'c-4', max: 35, semContador: true }),
@@ -105,7 +163,7 @@
         montar: function (ctx) {
           return el('div', {}, [
             grade(
-              entradaTexto(ctx, 'comentarios', '8. Comentários', { col: 'c-12', max: 300 }),
+              entradaTexto(ctx, 'comentarios', '8. Comentários', { col: 'c-12', max: 300, ajuda: 'Se não houver, escreva "Sem comentários".' }),
               entradaTexto(ctx, 'agentesRisco', '9. Agentes de risco que o empregado mencionou estar exposto', { col: 'c-12', max: 220, placeholder: 'Ex.: poeira, vapores orgânicos' }),
               entradaTexto(ctx, 'horasDia', '10. Horas por dia', { col: 'c-3', max: 4, inputmode: 'decimal', semContador: true }),
               entradaTexto(ctx, 'diasSemana', 'Dias por semana', { col: 'c-3', max: 1, inputmode: 'numeric', semContador: true }),
@@ -127,8 +185,9 @@
         }
       },
       {
+        parte: 'adaptacao',
         titulo: 'Adaptação do empregado ao respirador',
-        desc: 'Avaliação após 7 dias de uso.',
+        desc: 'Avaliação após 7 dias de uso. No dia do ensaio, deixe em branco: ela fica em Pendências para completar depois.',
         montar: function (ctx) {
           return grade(
             opcoesPD(ctx, 'adaptacaoResultado', 'Resultado', [['APROVADO', 'Aprovado'], ['REPROVADO', 'Reprovado']], { col: 'c-4' }),
@@ -138,15 +197,16 @@
         }
       },
       {
+        parte: 'medica',
         titulo: 'Avaliação médica — uso de respiradores',
         desc: 'Preenchimento de responsabilidade médica.',
         montar: function (ctx) {
           var perguntas = [['medDeformidades', '1. Deformidades faciais'], ['medDoencasPulmonares', '2. Doenças pulmonares'],
             ['medDoencasCardiovasculares', '3. Doenças cardiovasculares'], ['medDoencasNeurologicas', '4. Doenças neurológicas'],
             ['medAlteracoesPsiquiatricas', '5. Alterações psiquiátricas']];
-          return el('div', {}, [
+          ctx.camposMedicos = el('div', {}, [
             grade.apply(null, perguntas.map(function (p) { return opcoesPD(ctx, p[0], p[1], SIM_NAO, { col: 'c-6' }); })
-              .concat([entradaTexto(ctx, 'medOutro', '6. Outro(s)', { col: 'c-12', max: 150 })])),
+              .concat([entradaTexto(ctx, 'medOutro', '6. Outro(s)', { col: 'c-12', max: 150, ajuda: 'Se não houver, escreva "Nenhum".' })])),
             grade(
               opcoesPD(ctx, 'medEspirometria', '7. Realizou espirometria?', SIM_NAO, { col: 'c-4' }),
               dataPD(ctx, 'medEspirometriaData', 'Data da espirometria'),
@@ -168,11 +228,24 @@
               el('div', { class: 'campo c-6' }, [el('span', { class: 'rotulo', text: 'Ass./Carimbo — Médico' }), el('div', { class: 'ajuda', text: 'Campo para assinatura e carimbo no documento impresso.' })])
             )
           ]);
+          if (ctx.parte) return ctx.camposMedicos; // tela Pendências: só os campos
+          ctx.camposMedicos.classList.add('oculto');
+          return el('div', {}, [
+            opcoesPD(ctx, 'medDepois', 'Quando a parte médica será preenchida?', [['SIM', 'Depois, pelo médico'], ['NAO', 'Agora']],
+              { obrig: true, ajuda: 'Se for depois, o ensaio é salvo e fica em Pendências até ser completado.', onchange: function () { mostrarMedica(ctx); } }),
+            ctx.camposMedicos
+          ]);
         }
       }
     ],
 
-    aoMontar: function (ctx) { ctx.campos.cidade.value = 'Timóteo'; },
+    aoMontar: function (ctx) {
+      if (!ctx.campos.cidade.value) ctx.campos.cidade.value = 'Timóteo';
+      if (!ctx.campos.dataAvaliacao.value) ctx.campos.dataAvaliacao.value = Estado.hoje;
+      mostrarMedica(ctx);
+      ['input', 'change'].forEach(function (t) { ctx.raiz.addEventListener(t, function () { marcarObrigatorios(ctx); }); });
+      marcarObrigatorios(ctx);
+    },
 
     coletarCampos: function (ctx) {
       var c = {};
@@ -186,6 +259,14 @@
       if (!p.campos.tipoSensitivo) e.push({ campo: 'tipoSensitivo', mensagem: 'Selecione o tipo de teste sensitivo.' });
       if (p.campos.tipoSensitivo === 'OUTRO' && !p.campos.tipoSensitivoOutro) e.push({ campo: 'tipoSensitivoOutro', mensagem: 'Especifique o outro agente do teste sensitivo.' });
       if (!p.campos.resultadoVedacao) e.push({ campo: 'resultadoVedacao', mensagem: 'Informe o resultado do teste de vedação.' });
+      if (!p.campos.medDepois) {
+        e.push({ campo: 'medDepois', mensagem: 'Escolha se a parte médica será preenchida agora ou depois.' });
+        p = { campos: Object.assign({}, p.campos, { medDepois: 'SIM' }) };
+      }
+      var ja = e.map(function (x) { return x.campo; });
+      obrigatorios(p.campos).forEach(function (k) {
+        if (!p.campos[k] && ja.indexOf(k) === -1) e.push({ campo: k, mensagem: 'Preenchimento obrigatório.' });
+      });
       return e;
     }
   };

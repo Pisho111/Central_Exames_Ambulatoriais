@@ -10,15 +10,15 @@
 var CEO = Object.freeze({
   NOME_APP: 'CEO — Centro de Exames Ocupacionais',
   SIGLA: 'CEO',
-  VERSAO: '1.0.0',
+  VERSAO: '1.2.0',
+  /** Muda quando há abas ou colunas novas: a planilha é ajustada na próxima abertura. */
+  ESTRUTURA: '2',
+  DOMINIO_EMAIL: 'aperam.com',
   FUSO: 'America/Sao_Paulo',
 
   PADRAO: Object.freeze({
     PLANILHA_ID: '193fmQN76t_ZnRJK6AnPMMR3NvO1vJqcQdggEXjFErSs',
-    PASTA_RAIZ_ID: '1ZPy8_1YUH_Ub-ZIEDpC9FXEXes8i_VWa',
-    // Contas autorizadas (definidas pelo responsável em 11/12/2026).
-    ACESSO_EMAILS: 'enfermagemambulatorio@aperam.com',
-    ADMIN_EMAILS: 'higor.fernandes1@aperam.com'
+    PASTA_RAIZ_ID: '1ZPy8_1YUH_Ub-ZIEDpC9FXEXes8i_VWa'
   }),
 
   /** Pasta (dentro da raiz) que recebe somente os PDFs de testes automatizados. */
@@ -28,10 +28,20 @@ var CEO = Object.freeze({
   PAGINA_TAMANHO_PADRAO: 20,
   PAGINA_TAMANHO_MAX: 100,
   BUSCA_MAX_RESULTADOS: 10,
+  EXPORTACAO_MAX: 20000,
+  IMPORTACAO_MAX: 2000,
+
+  /** Prazo para corrigir ou cancelar um exame, em horas (definição do responsável, 28/12/2026). */
+  PRAZO_ALTERACAO_H: 24,
+  /** Dias de uso do respirador até a avaliação da adaptação. */
+  DIAS_ADAPTACAO: 7,
+  /** Antecedência máxima do aviso de exames a vencer. */
+  DIAS_AVISO_VENCIMENTO: 90,
 
   STATUS: Object.freeze({
     PDF_PENDENTE: 'PDF_PENDENTE',
-    CONCLUIDO: 'CONCLUIDO'
+    CONCLUIDO: 'CONCLUIDO',
+    CANCELADO: 'CANCELADO'
   }),
 
   MESES: ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho',
@@ -50,8 +60,9 @@ var ABAS = Object.freeze({
     cabecalhos: ['ID_Exame', 'Tipo', 'Data_Exame', 'Hora_Exame', 'Empregado_ID', 'Nome',
                  'Registro_AC', 'R3', 'Empresa', 'Data_Nascimento', 'Contato',
                  'Tecnico_ID', 'Tecnico_Nome', 'Tecnico_COREN', 'Motivo', 'Resultado',
-                 'PDF_ID', 'PDF_Link', 'PDF_Nome', 'Status', 'Criado_Em', 'Versao_Modulo', 'Teste'],
-    texto: ['ID_Exame', 'Tipo', 'Hora_Exame', 'Empregado_ID', 'Registro_AC', 'R3', 'Contato',
+                 'PDF_ID', 'PDF_Link', 'PDF_Nome', 'Status', 'Criado_Em', 'Versao_Modulo', 'Teste',
+                 'Chave_Envio', 'Revisao', 'Alterado_Em', 'Alterado_Por', 'Motivo_Alteracao', 'Completado_Em'],
+    texto: ['Chave_Envio', 'ID_Exame', 'Tipo', 'Hora_Exame', 'Empregado_ID', 'Registro_AC', 'R3', 'Contato',
             'Tecnico_ID', 'Tecnico_COREN', 'PDF_ID', 'Versao_Modulo']
   },
   EMPREGADOS: {
@@ -64,6 +75,23 @@ var ABAS = Object.freeze({
     cabecalhos: ['ID', 'Registro COREN', 'Nome', 'Ativo'],
     texto: ['ID', 'Registro COREN']
   },
+  EMPRESAS: {
+    nome: 'Empresas',
+    // Unificada_Em: ID da empresa que ficou no lugar deste nome (vazio = empresa em uso).
+    cabecalhos: ['ID', 'Nome', 'Unificada_Em', 'Criado_Em', 'Atualizado_Em'],
+    texto: ['ID', 'Nome', 'Unificada_Em']
+  },
+  ACESSOS: {
+    nome: 'Acessos',
+    cabecalhos: ['Email', 'Nome', 'Papel', 'Ativo', 'Atualizado_Em', 'Atualizado_Por'],
+    texto: ['Email', 'Nome', 'Papel', 'Ativo']
+  },
+  /** Trilha das correções, cancelamentos e complementos, com a versão anterior do exame. */
+  ALTERACOES: {
+    nome: 'Alteracoes',
+    cabecalhos: ['Data_Hora', 'ID_Exame', 'Acao', 'Motivo', 'Autor', 'Usuario', 'Revisao', 'PDF_Anterior_ID', 'Dados_Anteriores', 'Chave_Envio'],
+    texto: ['ID_Exame', 'Motivo', 'Autor', 'PDF_Anterior_ID', 'Dados_Anteriores', 'Chave_Envio']
+  },
   LOG: {
     nome: 'Log',
     cabecalhos: ['Data_Hora', 'Usuario', 'Acao', 'Entidade', 'Referencia', 'Detalhes'],
@@ -75,7 +103,10 @@ var ABAS = Object.freeze({
 function config_(chave) {
   var valor = PropertiesService.getScriptProperties().getProperty(chave);
   if (valor !== null && valor !== '') return valor;
-  return CEO.PADRAO.hasOwnProperty(chave) ? CEO.PADRAO[chave] : '';
+  if (CEO.PADRAO.hasOwnProperty(chave)) return CEO.PADRAO[chave];
+  // E-mails garantidos no código: core/ContasLocais.gs, que não vai para o GitHub (repositório público).
+  var contas = typeof CONTAS_LOCAIS === 'undefined' ? {} : CONTAS_LOCAIS;
+  return contas.hasOwnProperty(chave) ? contas[chave] : '';
 }
 
 /** Lista de e-mails de uma propriedade separada por vírgulas (minúsculas). */

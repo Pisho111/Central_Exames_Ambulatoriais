@@ -41,31 +41,25 @@ function dono_() {
   try { return String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { return ''; }
 }
 
-/**
- * Administrador: dono do script ou e-mail listado em ADMIN_EMAILS.
- * Administra o cadastro de técnicos e acessa a página de testes.
- */
-function ehAdmin_() {
-  var u = usuarioAtual_();
-  if (!u) return false;
-  return u === dono_() || configLista_('ADMIN_EMAILS').indexOf(u) !== -1;
+/** Administrador: administra cadastros e acessos e abre a página de testes. */
+function ehAdmin_() { return papelDoEmail_(usuarioAtual_()) === 'ADM'; }
+
+/** Nome de exibição a partir do e-mail: "maria.silva1@..." → "Maria". */
+function nomeDoEmail_(email) {
+  var p = String(email || '').split('@')[0].split(/[._-]/)[0].replace(/\d+/g, '');
+  return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
 }
 
 /**
- * Acesso ao app. A primeira barreira é a implantação ("Quem pode acessar").
- * Se ACESSO_EMAILS estiver preenchida, apenas esses e-mails (e administradores) entram.
+ * Acesso ao app. A primeira barreira é a implantação ("Quem pode acessar");
+ * depois, só entram os e-mails do código (Config.gs) e os ativos da aba Acessos.
  */
-function acessoPermitido_() {
-  var lista = configLista_('ACESSO_EMAILS');
-  if (!lista.length) return true;
-  var u = usuarioAtual_();
-  return !!u && (lista.indexOf(u) !== -1 || ehAdmin_());
-}
+function acessoPermitido_() { return !!papelDoEmail_(usuarioAtual_()); }
 
 function exigirAcesso_() {
   if (!acessoPermitido_()) throw new ErroNegocio_('Acesso não autorizado.');
 }
 
 function exigirAdmin_() {
-  if (!ehAdmin_()) throw new ErroNegocio_('Somente o responsável pode realizar esta operação.');
+  if (!ehAdmin_()) throw new ErroNegocio_('Somente administradores podem realizar esta operação.');
 }
