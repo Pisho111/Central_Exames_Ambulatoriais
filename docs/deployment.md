@@ -34,12 +34,12 @@ O `.claspignore` envia apenas `appsscript.json`, `core/`, `modulos/`, `ui/`, `pd
 
 ## Produção
 
-Implantação atual: **CEO 1.0.0** (versão 1), publicada em 11/12/2026 com autorização do responsável.
+Implantação atual: **CEO 1.2.0** (versão 3), publicada em 29/12/2026 com autorização do responsável.
 
 - URL: https://script.google.com/a/macros/aperam.com/s/AKfycbxTFz3II3wWkpBQk2UY_XCrWzArilg5nnOd2_dxDx8mDW-46KU700q24-W96hM_TdvCSA/exec
 - Executa como: dono do script. Acesso: domínio aperam.com, filtrado por `ACESSO_EMAILS`.
 - Contas: `ADMIN_EMAILS` (administradores) e `ACESSO_EMAILS` (contas compartilhadas dos técnicos) ficam em `core/ContasLocais.gs`, que vai para o Apps Script mas não para o GitHub. Para um computador novo, copie `core/ContasLocais.exemplo.txt` ou faça `clasp pull`.
-- **CEO 1.2.0** publicada em produção em 29/12/2026 (versão 3). Voltar para a anterior: `clasp update-deployment` com a versão 2.
+- Voltar para a anterior: `clasp update-deployment` com a versão 2.
 - Abas criadas pela 1.2.0 na primeira abertura (só acrescenta, nada é apagado): `Empresas`, `Acessos` e `Alteracoes`, além de colunas novas no fim de `Registros`, `ETIL_Dados` e `TOX_Dados`. A 1.0.x continua funcionando com elas.
 - Acessos: valem os e-mails do código (sempre) somados aos da aba `Acessos` (tela Cadastros › Acessos).
 - Exames podem ser corrigidos ou cancelados em até 24 horas (`CEO.PRAZO_ALTERACAO_H`). A versão anterior fica na aba `Alteracoes` e o PDF antigo continua no Drive, marcado no nome como SUBSTITUIDO ou CANCELADO.
