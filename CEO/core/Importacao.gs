@@ -33,7 +33,8 @@ function importarEmpregados_(linhas, opcoes) {
     if (a && b && a !== b) { erro('O Registro AC é de ' + a.Nome + ' e o R3 é de ' + b.Nome + '.'); return; }
     var atual = a || b;
     if (!atual) { e.empresa = empresas.resolver(e.empresa); novos.push(e); return; }
-    if (!opcoes.atualizar) { existentes++; return; }
+    // Cadastro criado pela convocação (sem AC ou nascimento) é sempre completado pela lista.
+    if (!opcoes.atualizar && atual.Registro_AC && atual.Data_Nascimento) { existentes++; return; }
     e.empresa = empresas.resolver(e.empresa);
     if (!e.contato) e.contato = String(atual.Contato || ''); // contato vazio na lista não apaga o cadastrado
     if (empregadoMudou_(atual, e)) mudar.push({ linha: atual._linha, dados: e }); else iguais++;

@@ -688,7 +688,7 @@ teste('convocados: saem da lista só com os dois exames feitos depois do bloquei
   l.chegar(TEXTO(PESSOA(1))); l.chegar(TEXTO(PESSOA(2), '08:30')); l.c.verificarEmails();
   const falta = () => a.ok('api_convocados').map(x => [x.registro, x.falta]);
   igual(falta(), [['0000002', ['ETILOMETRO', 'TOXICOLOGICO']], ['0000001', ['ETILOMETRO', 'TOXICOLOGICO']]]);
-  const emp = Object.assign(EMP(1), { r3: '0000001' });
+  const emp = Object.assign(EMP(1), { nome: 'Pessoa Fictícia 1', r3: '0000001' }); // digitado à mão, sem pesquisar
   const eti = (n, x) => { const r = a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, n, Object.assign({ empregado: emp, data: '29/12/2026' }, x))); emp.id = r.empregado.id; return r; };
   eti(1, { hora: '07:11' }); igual(falta()[1][1].length, 2, 'mais de 1 hora antes do bloqueio não conta');
   const e = eti(2, { hora: '08:40' }); igual(falta()[1], ['0000001', ['TOXICOLOGICO']]);
@@ -696,6 +696,7 @@ teste('convocados: saem da lista só com os dois exames feitos depois do bloquei
     campos: { temperatura: '35,0', resultadoUrina: 'negativo', medicamento1: '', medicamento2: '', medicamento3: '', positivoPara: '', observacao: '' } });
   igual(falta().map(x => x[0]), ['0000002']);
   igual(a.ok('api_pendencias').convocados.length, 1);
+  igual(a.gas.linhas('Empregados').map(x => [x.R3, x.Registro_AC]).sort(), [['0000001', 'AC1'], ['0000002', '']], 'completa o cadastro automático');
   a.ok('api_cancelarExame', e.id, 'Lançado por engano', ''); igual(falta()[1], ['0000001', ['ETILOMETRO']], 'exame cancelado volta a faltar');
 });
 teste('convocados: exame feito até 1 hora antes do bloqueio já conta, também na virada do dia', () => {
@@ -716,6 +717,34 @@ teste('convocados: excluir e desfazer, com autor e sem apagar a linha', () => {
   l.c.props.VISTOS = '[]'; l.c.verificarEmails(); igual(a.ok('api_convocados'), [], 'o mesmo e-mail não traz de volta');
   igual(a.ok('api_restaurarConvocado', '0000001-20261229', a.tec).length, 1);
   a.erro('api_excluirConvocado', 'nao-existe', a.tec);
+});
+teste('convocados: entram no cadastro uma vez só, sem duplicar quem já existe', () => {
+  const a = novoApp(), l = novoLeitor(a); a.passar(19 * 24 * HORA);
+  a.ok('api_salvarEmpregado', Object.assign(EMP(1), { r3: '000.0001' })); // mesmo registro, outro nome
+  a.ok('api_salvarEmpregado', Object.assign(EMP(2), { nome: 'Pessoa Fictícia 2' })); // mesmo nome, outro registro
+  a.ok('api_indiceEmpregados');
+  [1, 2, 3, 4].forEach(n => l.chegar(TEXTO(PESSOA(n)))); l.chegar(TEXTO('visitante FULANO TESTE (123456789) da empresa X TESTE')); l.chegar('Modelo novo de mensagem');
+  l.c.verificarEmails();
+  a.como(CONTA); igual(a.ok('api_convocados').length, 6); a.ok('api_convocados'); a.ok('api_pendencias');
+  const emps = a.gas.linhas('Empregados');
+  igual(emps.map(x => [x.ID, x.Nome, x.R3]).slice(2), [['EMP000003', 'PESSOA FICTICIA 4', '0000004'], ['EMP000004', 'PESSOA FICTICIA 3', '0000003']].sort((x, y) => x[0] < y[0] ? -1 : 1).map((x, i) => [x[0], emps[i + 2].Nome, emps[i + 2].R3]));
+  igual(emps.slice(2).map(x => x.R3).sort(), ['0000003', '0000004']);
+  igual(a.ok('api_listarEmpresas', '').some(e => e.nome === 'EMPRESA S.A. TESTE'), false, 'empresa só entra na lista ao salvar o exame');
+  const achado = a.ok('api_buscarEmpregados', 'ficticia 3')[0]; igual([achado.r3, achado.registroAC, achado.dataNascimento], ['0000003', '', '']);
+  igual(a.ok('api_indiceEmpregados').length, 4);
+  // Sem data de nascimento e AC o exame não salva; completando, atualiza o mesmo cadastro.
+  igual(a.erro('api_salvarExame', 'ETILOMETRO', ETI(a, 3, { empregado: achado, data: '29/12/2026' })).erros.map(e => e.campo).sort(), ['dataNascimento', 'registroAC']);
+  const emp = Object.assign(achado, { registroAC: 'AZ3', dataNascimento: '01/02/1990' });
+  igual(a.ok('api_salvarExame', 'ETILOMETRO', ETI(a, 3, { empregado: emp, data: '29/12/2026' })).empregado.id, achado.id);
+  igual(a.gas.linhas('Empregados').length, 4);
+});
+teste('convocados: falha ao cadastrar não esconde a lista, e a importação completa o cadastro', () => {
+  const a = novoApp(), l = novoLeitor(a); l.chegar(TEXTO(PESSOA(1))); l.c.verificarEmails();
+  const f = a.c.inserirVarios_; a.c.inserirVarios_ = () => { throw new Error('fora do ar'); };
+  igual([a.ok('api_convocados').length, a.gas.linhas('Empregados').length], [1, 0]);
+  a.c.inserirVarios_ = f; a.ok('api_convocados'); igual(a.gas.linhas('Empregados').length, 1);
+  const r = a.ok('api_importarEmpregados', [Object.assign(EMP(9), { r3: '0000001' })], { confirmar: true });
+  igual([r.novos, r.atualizados, a.gas.linhas('Empregados')[0].Registro_AC], [0, 1, 'AC9']);
 });
 
 console.log('\nResultado: ' + ok + ' passaram, ' + falhas + ' falharam.\n');

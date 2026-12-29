@@ -90,6 +90,53 @@ function listarConvocados_() {
   });
 }
 
+/**
+ * Convocados que ainda não têm cadastro. cadastros: [[ID, Nome, AC, R3, ...]].
+ * Mesmo registro (AC ou R3) = já cadastrado. Mesmo nome com outro registro também fica de fora:
+ * pode ser a mesma pessoa, e quem decide é o técnico, no atendimento. Visitantes não têm AC nem R3.
+ */
+function convocadosSemCadastro_(convocados, cadastros) {
+  var codigos = {}, nomes = {};
+  cadastros.forEach(function (c) {
+    codigos[normalizarCodigo_(c[2])] = codigos[normalizarCodigo_(c[3])] = nomes[normalizarBusca_(c[1])] = true;
+  });
+  return convocados.filter(function (c) {
+    var registro = normalizarCodigo_(c.registro), nome = normalizarBusca_(c.nome);
+    if (c.visitante || !registro || codigos[registro] || nomes[nome]) return false;
+    return (codigos[registro] = nomes[nome] = true);
+  });
+}
+
+/**
+ * Cadastra os convocados novos com o que veio no e-mail (nome, R3 e empresa). Data de nascimento e
+ * Registro AC ficam em branco e são exigidos ao salvar o primeiro exame. A empresa só entra na
+ * lista única nesse momento, porque o e-mail corta nomes longos.
+ */
+function cadastrarConvocados_(convocados) {
+  if (!convocadosSemCadastro_(convocados, indiceEmpregados_()).length) return; // conferência leve, pelo cache
+  comLock_(function () {
+    var novos = convocadosSemCadastro_(convocados, lerTodos_(ABAS.EMPREGADOS.nome).map(function (o) { return [o.ID, o.Nome, o.Registro_AC, o.R3]; }));
+    invalidarIndiceEmpregados_();
+    if (!novos.length) return;
+    var empresas = catalogoEmpresas_();
+    var prox = Number(gerarIdSequencial_(ABAS.EMPREGADOS.nome, 'ID', 'EMP', 6).slice(3));
+    inserirVarios_(ABAS.EMPREGADOS.nome, novos.map(function (c, i) {
+      return {
+        ID: 'EMP' + ('000000' + (prox + i)).slice(-6), R3: c.registro, Nome: c.nome.slice(0, LIMITES_EMPREGADO.nome),
+        Empresa: empresas.resolver(c.empresa.slice(0, LIMITES_EMPREGADO.empresa)), Atualizado_Em: new Date()
+      };
+    }));
+    registrarLog_('CADASTRAR_CONVOCADOS', 'Empregado', '', 'novos=' + novos.length);
+  });
+}
+
+/** Lista para a tela, garantindo antes o cadastro de cada um. Falha no cadastro não esconde a lista. */
+function convocadosDaTela_() {
+  var lista = listarConvocados_();
+  try { cadastrarConvocados_(lista); } catch (e) { console.error('Convocados sem cadastro automático: ' + (e && e.stack || e)); }
+  return lista;
+}
+
 /** Tira da lista (ou devolve, no desfazer). A linha continua na planilha, com quem mudou e quando. */
 function mudarConvocado_(id, excluir, autorId) {
   var autor = autorDaOperacao_(autorId);

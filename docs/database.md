@@ -45,3 +45,7 @@ Empresas não têm aba própria: a lista é formada pelos nomes usados em Empreg
 ## Abas pré-existentes
 
 `Registros_PD4503` (sistema antigo) e `Página1` não são lidas nem alteradas pela CEO.
+
+### Cadastro automático dos convocados (1.4.0)
+
+Ao listar os convocados, a CEO cria em `Empregados` quem ainda não existe, com nome, R3 (o Registro do e-mail) e empresa. `Data_Nascimento` e `Registro_AC` ficam vazios até o primeiro exame, que não salva sem eles. Não cria para visitantes, para AC ou R3 já cadastrado, nem quando há alguém com o mesmo nome e outro registro (o técnico decide no atendimento).

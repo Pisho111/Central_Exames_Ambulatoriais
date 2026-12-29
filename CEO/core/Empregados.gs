@@ -124,6 +124,11 @@ function salvarEmpregadoInterno_(dados) {
   e.empresa = empresas.resolver(e.empresa);
 
   var todos = lerTodos_(ABAS.EMPREGADOS.nome);
+  // Digitou tudo sem pesquisar: completa o cadastro que a convocação criou, em vez de recusar.
+  var incompleto = e.id ? null : todos.filter(function (o) {
+    return !o.Registro_AC && normalizarCodigo_(o.R3) === r3 && normalizarBusca_(o.Nome) === normalizarBusca_(e.nome);
+  })[0];
+  if (incompleto) e.id = String(incompleto.ID);
   var conflito = todos.filter(function (o) {
     return String(o.ID) !== e.id &&
       (normalizarCodigo_(o.Registro_AC) === ac || normalizarCodigo_(o.R3) === r3);

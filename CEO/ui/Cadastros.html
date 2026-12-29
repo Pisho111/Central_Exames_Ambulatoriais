@@ -116,9 +116,9 @@
       if (!r.itens.length) vazioLinha(corpo, 6, 'Nenhum empregado encontrado.');
       r.itens.forEach(function (p) {
         corpo.appendChild(el('tr', {}, [
-          el('td', { 'data-rotulo': 'Nome' }, [el('div', { class: 'nome-cel' }, [el('b', { text: p.nome }), el('span', { text: p.id + ' · DN ' + p.dataNascimento })])]),
-          el('td', { 'data-rotulo': 'Registro AC', text: p.registroAC }),
-          el('td', { 'data-rotulo': 'R3', text: p.r3 }),
+          el('td', { 'data-rotulo': 'Nome' }, [el('div', { class: 'nome-cel' }, [el('b', { text: p.nome }), el('span', { text: p.id + (p.dataNascimento ? ' · DN ' + p.dataNascimento : '') + (faltaNoCadastro(p).length ? ' · Falta: ' + faltaNoCadastro(p).join(', ') : '') })])]),
+          el('td', { 'data-rotulo': 'Registro AC', text: p.registroAC || '—' }),
+          el('td', { 'data-rotulo': 'R3', text: p.r3 || '—' }),
           el('td', { 'data-rotulo': 'Empresa', text: p.empresa }),
           el('td', { 'data-rotulo': 'Contato', text: p.contato || '—' }),
           el('td', { class: 'acoes' }, [el('button', { class: 'btn btn-sm btn-fantasma', type: 'button', onclick: function () { editarEmpregado(p); } }, [icone('edit', 15), 'Editar'])])

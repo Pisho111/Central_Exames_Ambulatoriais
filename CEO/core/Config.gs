@@ -10,7 +10,7 @@
 var CEO = Object.freeze({
   NOME_APP: 'CEO — Centro de Exames Ocupacionais',
   SIGLA: 'CEO',
-  VERSAO: '1.3.0',
+  VERSAO: '1.4.0',
   /** Muda quando há abas ou colunas novas: a planilha é ajustada na próxima abertura. */
   ESTRUTURA: '3',
   DOMINIO_EMAIL: 'aperam.com',

@@ -144,7 +144,7 @@ function api_pendencias() {
 
 /** Só os convocados: consulta leve, repetida pela tela para mostrar quem acabou de chegar. */
 function api_convocados() {
-  return executarApi_('convocados', function () { return listarConvocados_(); });
+  return executarApi_('convocados', function () { return convocadosDaTela_(); });
 }
 
 function api_excluirConvocado(id, autorId) {

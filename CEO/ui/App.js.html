@@ -351,6 +351,12 @@ function componenteTecnico(estadoForm) {
  * Se nada for encontrado, o servidor é consultado (cadastro feito agora em outro computador).
  */
 function semAcento(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+/** "AC 1 · R3 2", só com o que está preenchido. */
+function textoCodigos(p) { return [p.registroAC && 'AC ' + p.registroAC, p.r3 && 'R3 ' + p.r3].filter(Boolean).join(' · '); }
+/** O que falta em um cadastro criado pela convocação. */
+function faltaNoCadastro(p) {
+  return [['dataNascimento', 'data de nascimento'], ['registroAC', 'Registro AC'], ['r3', 'R3']].filter(function (x) { return !p[x[0]]; }).map(function (x) { return x[1]; });
+}
 function soCodigo(t) { return String(t || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
 function carregarIndice() {
   return api('api_indiceEmpregados').then(function (lista) {
@@ -414,7 +420,7 @@ function componenteEmpregado() {
     lista.forEach(function (p) {
       sugestoes.appendChild(el('button', { type: 'button', onclick: function () { escolher(p); } }, [
         el('b', { text: p.nome }),
-        el('span', { text: 'AC ' + p.registroAC + ' · R3 ' + p.r3 + ' · ' + p.empresa })
+        el('span', { text: textoCodigos(p) + ' · ' + p.empresa })
       ]));
     });
   }
@@ -433,8 +439,10 @@ function componenteEmpregado() {
     estado.id = p.id; estado.original = p;
     Object.keys(campos).forEach(function (k) { campos[k].value = p[k] || ''; campos[k].dispatchEvent(new Event('input')); });
     busca.value = ''; sugestoes.classList.add('oculto');
-    limpar(faixa).appendChild(icone('check', 16));
-    faixa.appendChild(el('span', { text: 'Cadastro selecionado: ' + p.nome + ' (' + p.id + '). Alterações nos campos atualizarão o cadastro.' }));
+    var falta = faltaNoCadastro(p);
+    limpar(faixa).appendChild(icone(falta.length ? 'alert' : 'check', 16));
+    faixa.appendChild(el('span', { text: 'Cadastro selecionado: ' + p.nome + ' (' + p.id + '). ' + (falta.length
+      ? 'Complete: ' + falta.join(', ') + '. Fica salvo para os próximos exames.' : 'Alterações nos campos atualizarão o cadastro.') }));
     faixa.appendChild(el('span', { style: { flex: '1' } }));
     faixa.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-fantasma', text: 'Limpar', onclick: novo }));
     faixa.classList.remove('oculto');
@@ -926,6 +934,7 @@ function carregarPendencias() {
 }
 function mostrarPendencias(p) {
   Estado.pendencias = p;
+  conferirIndice(p.convocados);
   var n = contarPendencias(p).total, b = $('#navPendencias');
   b.textContent = n; b.classList.toggle('oculto', !n);
   ['inicio', 'pendencias'].forEach(function (t) { if (Telas[t] && Telas[t].pendencias) Telas[t].pendencias(p); });
@@ -934,6 +943,13 @@ function mostrarPendencias(p) {
 /* ---------- Convocados da Revista Aleatória: a tela se atualiza sozinha ---------- */
 var ATUALIZAR_CONVOCADOS_MS = 30000;
 var mudancasConvocados = 0;
+/** O servidor cadastra os convocados que chegam: recarrega a pesquisa uma vez para cada grupo novo. */
+var convocadosNoIndice = {};
+function conferirIndice(lista) {
+  var novos = lista.filter(function (c) { return !convocadosNoIndice[c.id]; });
+  novos.forEach(function (c) { convocadosNoIndice[c.id] = true; });
+  if (novos.length) carregarIndice();
+}
 function mostrarConvocados(lista) {
   if (Estado.pendencias) mostrarPendencias(Object.assign({}, Estado.pendencias, { convocados: lista }));
 }
@@ -960,7 +976,7 @@ function atenderConvocado(c, tipo, botao) {
     return api('api_buscarEmpregados', c.nome).then(function (outros) {
       var igual = outros.filter(function (e) { return semAcento(e.nome) === semAcento(c.nome); })[0];
       return { sugestao: { dados: { nome: c.nome, empresa: c.empresa, r3: c.registro }, aviso: igual
-        ? 'Há um cadastro com este mesmo nome (AC ' + igual.registroAC + ', R3 ' + igual.r3 + '). Se for a mesma pessoa, selecione-o na pesquisa acima.'
+        ? 'Há um cadastro com este mesmo nome (' + textoCodigos(igual) + '). Se for a mesma pessoa, selecione-o na pesquisa acima.'
         : 'Ainda sem cadastro. Os dados vieram do e-mail: confira e complete a data de nascimento e o Registro AC.' } };
     });
   }).then(function (dados) {
